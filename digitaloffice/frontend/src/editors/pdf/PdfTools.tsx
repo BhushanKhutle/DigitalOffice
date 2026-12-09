@@ -1,0 +1,210 @@
+import { useState } from 'react';
+import { EditorShell } from '../../components/EditorShell';
+import { Button } from '../../components/ui';
+import { baseName, downloadBlob, pickFile } from '../../lib/files';
+import { PdfCanvas } from './PdfCanvas';
+import { buildPdf, loadPdf, newKey, pageText, parseRanges, type PageRef, type SourceFile } from './pdfOps';
+
+const PDF_MIME = 'application/pdf';
+const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
+
+export default function PdfTools() {
+  const [files, setFiles] = useState<SourceFile[]>([]);
+  const [pages, setPages] = useState<PageRef[]>([]);
+  const [current, setCurrent] = useState(0);
+  const [zoom, setZoom] = useState(1);
+  const [checked, setChecked] = useState<Set<string>>(new Set());
+  const [fileName, setFileName] = useState('document');
+  const [busy, setBusy] = useState('');
+  const [query, setQuery] = useState('');
+  const [hits, setHits] = useState<number[] | null>(null);
+  const [ranges, setRanges] = useState('');
+
+  const addFiles = async (replace: boolean) => {
+    const picked = await pickFile('application/pdf,.pdf', true);
+    if (!picked.length) return;
+    setBusy('Opening...');
+    try {
+      const loaded = await Promise.all(picked.map(loadPdf));
+      const base = replace ? 0 : files.length;
+      const newPages: PageRef[] = loaded.flatMap((f, i) =>
+        Array.from({ length: f.doc.numPages }, (_, p) => ({ key: newKey(), file: base + i, page: p, rotation: 0 })),
+      );
+      if (replace) {
+        files.forEach((f) => f.doc.destroy());
+        setFiles(loaded);
+        setPages(newPages);
+        setCurrent(0);
+        setChecked(new Set());
+        setFileName(baseName(picked[0].name));
+      } else {
+        setFiles((fs) => [...fs, ...loaded]);
+        setPages((ps) => [...ps, ...newPages]);
+      }
+      setHits(null);
+    } catch (e) {
+      alert(`Could not open PDF: ${(e as Error).message}`);
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const rotate = (key: string, delta: number) =>
+    setPages((ps) => ps.map((p) => (p.key === key ? { ...p, rotation: (p.rotation + delta + 360) % 360 } : p)));
+
+  const move = (idx: number, dir: -1 | 1) =>
+    setPages((ps) => {
+      const j = idx + dir;
+      if (j < 0 || j >= ps.length) return ps;
+      const copy = [...ps];
+      [copy[idx], copy[j]] = [copy[j], copy[idx]];
+      return copy;
+    });
+
+  const remove = (key: string) => {
+    setPages((ps) => ps.filter((p) => p.key !== key));
+    setCurrent((c) => Math.max(0, Math.min(c, pages.length - 2)));
+  };
+
+  const toggle = (key: string) =>
+    setChecked((s) => {
+      const n = new Set(s);
+      if (n.has(key)) n.delete(key);
+      else n.add(key);
+      return n;
+    });
+
+  const save = async (subset: PageRef[], name: string) => {
+    if (!subset.length) return;
+    setBusy('Building PDF...');
+    try {
+      const bytes = await buildPdf(files, subset);
+      downloadBlob(bytes, name, PDF_MIME);
+    } catch (e) {
+      alert(`Could not build PDF: ${(e as Error).message}`);
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const splitByRanges = async () => {
+    try {
+      const groups = parseRanges(ranges, pages.length);
+      for (const [i, g] of groups.entries()) {
+        await save(g.map((idx) => pages[idx]), `${fileName}-part${i + 1}.pdf`);
+      }
+    } catch (e) {
+      alert((e as Error).message);
+    }
+  };
+
+  const search = async () => {
+    const q = query.trim().toLowerCase();
+    if (!q) {
+      setHits(null);
+      return;
+    }
+    setBusy('Searching...');
+    const found: number[] = [];
+    for (let i = 0; i < pages.length; i++) {
+      const p = pages[i];
+      const text = (await pageText(files[p.file].doc, p.page)).toLowerCase();
+      if (text.includes(q)) found.push(i);
+    }
+    setHits(found);
+    if (found.length) setCurrent(found[0]);
+    setBusy('');
+  };
+
+  const cur = pages[current];
+
+  return (
+    <EditorShell
+      product="PDF"
+      color="bg-rose-600"
+      fileName={fileName}
+      onFileNameChange={setFileName}
+      status={busy || (pages.length ? `${pages.length} pages` : '')}
+      actions={
+        <>
+          <Button variant="secondary" onClick={() => addFiles(true)}>Open PDF</Button>
+          <Button variant="secondary" onClick={() => addFiles(false)} disabled={!files.length}>Add PDF (merge)</Button>
+          <Button onClick={() => save(pages, `${fileName}.pdf`)} disabled={!pages.length || !!busy}>Download PDF</Button>
+        </>
+      }
+      toolbar={
+        pages.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm">
+            <Button variant="ghost" onClick={() => setCurrent((c) => Math.max(0, c - 1))} disabled={current === 0}>&larr;</Button>
+            <span>Page {current + 1} / {pages.length}</span>
+            <Button variant="ghost" onClick={() => setCurrent((c) => Math.min(pages.length - 1, c + 1))} disabled={current >= pages.length - 1}>&rarr;</Button>
+            <select className="h-8 rounded border border-slate-200 px-1" value={zoom} onChange={(e) => setZoom(Number(e.target.value))}>
+              {ZOOMS.map((z) => <option key={z} value={z}>{Math.round(z * 100)}%</option>)}
+            </select>
+            <span className="mx-2 h-6 w-px bg-slate-200" />
+            <input className="h-8 w-40 rounded border border-slate-200 px-2" placeholder="Search text" value={query}
+              onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && search()} />
+            <Button variant="secondary" onClick={search}>Find</Button>
+            {hits && <span className="text-xs text-slate-500">{hits.length ? `Found on page ${hits.map((h) => h + 1).join(', ')}` : 'No matches'}</span>}
+            <span className="mx-2 h-6 w-px bg-slate-200" />
+            <Button variant="secondary" disabled={!checked.size}
+              onClick={() => save(pages.filter((p) => checked.has(p.key)), `${fileName}-selected.pdf`)}>
+              Extract selected ({checked.size})
+            </Button>
+            <input className="h-8 w-32 rounded border border-slate-200 px-2" placeholder="e.g. 1-3, 4-6" value={ranges} onChange={(e) => setRanges(e.target.value)} />
+            <Button variant="secondary" onClick={splitByRanges} disabled={!ranges.trim()}>Split</Button>
+          </div>
+        )
+      }
+    >
+      {pages.length === 0 ? (
+        <div className="grid h-full place-items-center">
+          <div className="text-center">
+            <p className="text-lg font-medium text-slate-700">Open a PDF to view and edit pages</p>
+            <p className="mt-1 text-sm text-slate-500">Rotate, delete, reorder, merge and split - entirely in your browser.</p>
+            <Button className="mt-4" onClick={() => addFiles(true)}>Choose PDF file(s)</Button>
+          </div>
+        </div>
+      ) : (
+        <div className="flex h-full">
+          <aside className="w-56 shrink-0 overflow-y-auto border-r border-slate-200 bg-slate-50 p-3">
+            {pages.map((p, i) => (
+              <div key={p.key}
+                className={`mb-3 rounded-lg border p-2 ${i === current ? 'border-indigo-500 bg-white' : 'border-transparent'} ${hits?.includes(i) ? 'ring-2 ring-amber-400' : ''}`}>
+                <button type="button" className="block w-full" onClick={() => setCurrent(i)} title={`Page ${i + 1}`}>
+                  <PdfCanvas doc={files[p.file].doc} page={p.page} rotation={p.rotation} scale={0.22} className="mx-auto" />
+                </button>
+                <div className="mt-1 flex items-center justify-between text-xs">
+                  <label className="flex items-center gap-1">
+                    <input type="checkbox" checked={checked.has(p.key)} onChange={() => toggle(p.key)} />
+                    {i + 1}
+                  </label>
+                  <div className="flex gap-0.5">
+                    <IconBtn title="Rotate left" onClick={() => rotate(p.key, -90)}>⟲</IconBtn>
+                    <IconBtn title="Rotate right" onClick={() => rotate(p.key, 90)}>⟳</IconBtn>
+                    <IconBtn title="Move up" onClick={() => move(i, -1)}>↑</IconBtn>
+                    <IconBtn title="Move down" onClick={() => move(i, 1)}>↓</IconBtn>
+                    <IconBtn title="Delete page" onClick={() => remove(p.key)}>✕</IconBtn>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </aside>
+          <div className="flex-1 overflow-auto p-6">
+            {cur && (
+              <PdfCanvas doc={files[cur.file].doc} page={cur.page} rotation={cur.rotation} scale={zoom * 1.3} className="mx-auto" />
+            )}
+          </div>
+        </div>
+      )}
+    </EditorShell>
+  );
+}
+
+function IconBtn({ title, onClick, children }: { title: string; onClick: () => void; children: string }) {
+  return (
+    <button type="button" title={title} aria-label={title} onClick={onClick} className="rounded px-1 text-slate-600 hover:bg-slate-200">
+      {children}
+    </button>
+  );
+}

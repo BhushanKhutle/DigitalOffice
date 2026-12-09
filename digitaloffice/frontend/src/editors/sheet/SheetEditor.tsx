@@ -1,0 +1,151 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { createUniver, defaultTheme, LocaleType, merge } from '@univerjs/presets';
+import { UniverSheetsCorePreset } from '@univerjs/presets/preset-sheets-core';
+import sheetsCoreEnUS from '@univerjs/presets/preset-sheets-core/locales/en-US';
+import '@univerjs/presets/lib/styles/preset-sheets-core.css';
+import { EditorShell } from '../../components/EditorShell';
+import { Button } from '../../components/ui';
+import { baseName, downloadBlob, drafts, pickFile } from '../../lib/files';
+import { csvToWorkbook, sheetToCsv, workbookToXlsx, xlsxToWorkbook, type WorkbookSnapshot } from './xlsxConvert';
+
+const DRAFT_KEY = 'sheet';
+const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+// Univer's facade types change between minor versions; we use a narrow structural view.
+type FWorkbook = {
+  save?: () => WorkbookSnapshot;
+  getSnapshot?: () => WorkbookSnapshot;
+  getActiveSheet?: () => { getSheetId: () => string } | null;
+};
+type UniverInstance = {
+  univer: { dispose: () => void };
+  api: { getActiveWorkbook: () => FWorkbook | null; createUniverSheet: (d: object) => unknown };
+};
+
+export default function SheetEditor() {
+  const hostRef = useRef<HTMLDivElement>(null);
+  const instRef = useRef<UniverInstance | null>(null);
+  const [fileName, setFileName] = useState('Untitled spreadsheet');
+  const [status, setStatus] = useState('');
+  const nameRef = useRef(fileName);
+  nameRef.current = fileName;
+
+  const snapshot = useCallback((): WorkbookSnapshot | null => {
+    const wb = instRef.current?.api.getActiveWorkbook();
+    if (!wb) return null;
+    return (wb.save ? wb.save() : wb.getSnapshot?.()) ?? null;
+  }, []);
+
+  const mount = useCallback((data?: Partial<WorkbookSnapshot>) => {
+    const host = hostRef.current;
+    if (!host) return;
+    instRef.current?.univer.dispose();
+    host.innerHTML = '';
+    const el = document.createElement('div');
+    el.style.height = '100%';
+    host.appendChild(el);
+
+    const { univer, univerAPI } = createUniver({
+      locale: LocaleType.EN_US,
+      locales: { [LocaleType.EN_US]: merge({}, sheetsCoreEnUS) },
+      theme: defaultTheme,
+      presets: [UniverSheetsCorePreset({ container: el })],
+    });
+    const api = univerAPI as unknown as UniverInstance['api'];
+    api.createUniverSheet(data ?? { name: 'Workbook' });
+    instRef.current = { univer, api };
+  }, []);
+
+  // Initial mount + draft recovery
+  useEffect(() => {
+    let cancelled = false;
+    drafts.load<WorkbookSnapshot>(DRAFT_KEY).then((d) => {
+      if (cancelled) return;
+      if (d?.data) {
+        setFileName(d.name);
+        mount(d.data);
+        setStatus(`Recovered draft from ${new Date(d.savedAt).toLocaleString()}`);
+      } else {
+        mount();
+      }
+    }).catch(() => !cancelled && mount());
+    return () => {
+      cancelled = true;
+      instRef.current?.univer.dispose();
+      instRef.current = null;
+    };
+  }, [mount]);
+
+  // Autosave draft to IndexedDB (local only)
+  useEffect(() => {
+    const t = setInterval(() => {
+      const snap = snapshot();
+      if (snap) {
+        drafts.save(DRAFT_KEY, nameRef.current, snap)
+          .then(() => setStatus(`Draft saved locally ${new Date().toLocaleTimeString()}`))
+          .catch(() => undefined);
+      }
+    }, 10000);
+    return () => clearInterval(t);
+  }, [snapshot]);
+
+  const newSheet = async () => {
+    if (!confirm('Start a new blank spreadsheet? Unsaved changes will be lost.')) return;
+    await drafts.clear(DRAFT_KEY);
+    setFileName('Untitled spreadsheet');
+    mount();
+    setStatus('');
+  };
+
+  const open = async () => {
+    const [file] = await pickFile('.xlsx,.xls,.ods,.csv');
+    if (!file) return;
+    try {
+      const name = baseName(file.name);
+      const data = file.name.toLowerCase().endsWith('.csv')
+        ? csvToWorkbook(await file.text(), name, LocaleType.EN_US)
+        : xlsxToWorkbook(await file.arrayBuffer(), name, LocaleType.EN_US);
+      setFileName(name);
+      mount(data);
+      setStatus(`Opened ${file.name}`);
+    } catch (e) {
+      alert(`Could not open this file: ${(e as Error).message}`);
+    }
+  };
+
+  const exportXlsx = () => {
+    const snap = snapshot();
+    if (!snap) return;
+    downloadBlob(workbookToXlsx(snap), `${fileName || 'spreadsheet'}.xlsx`, XLSX_MIME);
+  };
+
+  const exportCsv = () => {
+    const wb = instRef.current?.api.getActiveWorkbook();
+    const snap = snapshot();
+    if (!snap || !wb) return;
+    const activeId = wb.getActiveSheet?.()?.getSheetId() ?? snap.sheetOrder[0];
+    const sheet = snap.sheets[activeId];
+    if (!sheet) return;
+    downloadBlob(new Blob(['﻿' + sheetToCsv(sheet)], { type: 'text/csv;charset=utf-8' }), `${fileName || 'sheet'}-${sheet.name}.csv`);
+  };
+
+  return (
+    <EditorShell
+      product="Sheet"
+      color="bg-emerald-600"
+      fileName={fileName}
+      onFileNameChange={setFileName}
+      status={status}
+      actions={
+        <>
+          <Button variant="ghost" onClick={newSheet}>New</Button>
+          <Button variant="secondary" onClick={open}>Open</Button>
+          <Button variant="secondary" onClick={exportCsv}>CSV</Button>
+          <Button onClick={exportXlsx}>Download .xlsx</Button>
+        </>
+      }
+    >
+      <div ref={hostRef} className="h-full bg-white" />
+    </EditorShell>
+  );
+}

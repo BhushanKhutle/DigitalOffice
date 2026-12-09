@@ -1,0 +1,236 @@
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Alert, Button, Card, Field, inputCls, PageHeader } from '../../components/ui';
+import { api, errorMessage } from '../../lib/api';
+import { useBizPath, useBusiness } from '../../lib/business';
+import { inr, isoDate } from '../../lib/format';
+import { calcLine, calcTotals } from '../../lib/gst';
+import { GST_RATES, STATES } from '../../lib/states';
+import type { Customer, Invoice, ProductView } from '../../lib/types';
+
+interface Line {
+  productId?: number;
+  description: string;
+  hsnSac: string;
+  quantity: string;
+  unit: string;
+  unitPrice: string;
+  discount: string;
+  taxRate: string;
+}
+
+const blankLine = (): Line => ({ description: '', hsnSac: '', quantity: '1', unit: 'NOS', unitPrice: '', discount: '', taxRate: '18' });
+
+export default function InvoiceForm() {
+  const { business } = useBusiness();
+  const biz = useBizPath();
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const fromId = params.get('from');
+
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [products, setProducts] = useState<ProductView[]>([]);
+  const [customerId, setCustomerId] = useState<string>('');
+  const [customerName, setCustomerName] = useState('');
+  const [customerGstin, setCustomerGstin] = useState('');
+  const [customerAddress, setCustomerAddress] = useState('');
+  const [pos, setPos] = useState('');
+  const [invoiceDate, setInvoiceDate] = useState(isoDate());
+  const [dueDate, setDueDate] = useState('');
+  const [notes, setNotes] = useState('');
+  const [lines, setLines] = useState<Line[]>([blankLine()]);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!business) return;
+    api<Customer[]>(biz('/customers')).then(setCustomers).catch(() => undefined);
+    api<ProductView[]>(biz('/products')).then(setProducts).catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [business?.id]);
+
+  // "Duplicate invoice": prefill from an existing invoice
+  useEffect(() => {
+    if (!fromId || !business) return;
+    api<Invoice>(biz(`/invoices/${fromId}`)).then((inv) => {
+      setCustomerId(inv.customerId ? String(inv.customerId) : '');
+      setCustomerName(inv.customerName);
+      setCustomerGstin(inv.customerGstin ?? '');
+      setCustomerAddress(inv.customerAddress ?? '');
+      setPos(inv.placeOfSupplyStateCode);
+      setNotes(inv.notes ?? '');
+      setLines(inv.items.map((i) => ({
+        productId: i.productId, description: i.description, hsnSac: i.hsnSac ?? '', quantity: String(i.quantity),
+        unit: i.unit ?? '', unitPrice: String(i.unitPrice), discount: i.discount ? String(i.discount) : '', taxRate: String(Number(i.taxRate)),
+      })));
+    }).catch((e) => setError(errorMessage(e)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fromId, business?.id]);
+
+  const customer = customers.find((c) => String(c.id) === customerId);
+  const effectivePos = pos || customer?.stateCode || business?.stateCode || '';
+  const intra = effectivePos === business?.stateCode;
+
+  const calcs = useMemo(
+    () => lines.map((l) => calcLine(Number(l.quantity), Number(l.unitPrice), Number(l.discount), Number(l.taxRate), intra)),
+    [lines, intra],
+  );
+  const totals = calcTotals(calcs);
+
+  const updateLine = (idx: number, patch: Partial<Line>) => setLines((ls) => ls.map((l, i) => (i === idx ? { ...l, ...patch } : l)));
+
+  const pickProduct = (idx: number, id: string) => {
+    const p = products.find((x) => String(x.product.id) === id)?.product;
+    if (!p) {
+      updateLine(idx, { productId: undefined });
+      return;
+    }
+    updateLine(idx, {
+      productId: p.id, description: p.name, hsnSac: p.hsnSac ?? '', unit: p.unit,
+      unitPrice: String(p.salePrice), taxRate: String(Number(p.taxRate)),
+    });
+  };
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      const inv = await api<Invoice>(biz('/invoices'), {
+        method: 'POST',
+        body: {
+          customerId: customerId ? Number(customerId) : null,
+          customerName: customer ? customer.name : customerName,
+          customerGstin: customer ? '' : customerGstin,
+          customerAddress: customer ? '' : customerAddress,
+          placeOfSupplyStateCode: effectivePos,
+          invoiceDate,
+          dueDate: dueDate || null,
+          notes,
+          items: lines.map((l) => ({
+            productId: l.productId ?? null,
+            description: l.description,
+            hsnSac: l.hsnSac,
+            quantity: Number(l.quantity),
+            unit: l.unit,
+            unitPrice: Number(l.unitPrice || 0),
+            discount: Number(l.discount || 0),
+            taxRate: Number(l.taxRate),
+          })),
+        },
+      });
+      navigate(`/app/invoices/${inv.id}`);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <PageHeader title="New GST invoice" subtitle="Tax is calculated automatically from the place of supply." />
+      {error && <Alert>{error}</Alert>}
+      {!business?.stateCode && <Alert>Set your business state in Business Profile first.</Alert>}
+      <form onSubmit={submit} className="space-y-6">
+        <Card title="Bill to">
+          <div className="grid gap-4 md:grid-cols-3">
+            <Field label="Customer">
+              <select className={inputCls} value={customerId} onChange={(e) => { setCustomerId(e.target.value); setPos(''); }}>
+                <option value="">Walk-in / one-time customer</option>
+                {customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+            </Field>
+            {!customer && (
+              <>
+                <Field label="Customer name *"><input className={inputCls} value={customerName} onChange={(e) => setCustomerName(e.target.value)} required={!customer} /></Field>
+                <Field label="Customer GSTIN"><input className={inputCls} value={customerGstin} maxLength={15} onChange={(e) => setCustomerGstin(e.target.value.toUpperCase())} /></Field>
+                <div className="md:col-span-3"><Field label="Address"><input className={inputCls} value={customerAddress} onChange={(e) => setCustomerAddress(e.target.value)} /></Field></div>
+              </>
+            )}
+            <Field label="Place of supply" hint={intra ? 'Intra-state: CGST + SGST' : 'Inter-state: IGST'}>
+              <select className={inputCls} value={effectivePos} onChange={(e) => setPos(e.target.value)}>
+                {STATES.map((s) => <option key={s.code} value={s.code}>{s.code} - {s.name}</option>)}
+              </select>
+            </Field>
+            <Field label="Invoice date"><input className={inputCls} type="date" value={invoiceDate} onChange={(e) => setInvoiceDate(e.target.value)} required /></Field>
+            <Field label="Due date"><input className={inputCls} type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} /></Field>
+          </div>
+        </Card>
+
+        <Card title="Items" actions={<Button variant="secondary" onClick={() => setLines((ls) => [...ls, blankLine()])}>+ Add line</Button>}>
+          <div className="-mx-5 overflow-x-auto">
+            <table className="w-full min-w-[900px] text-sm">
+              <thead>
+                <tr className="text-left text-xs uppercase text-slate-500">
+                  <th className="px-2 py-1">Product</th><th className="px-2 py-1">Description</th><th className="px-2 py-1">HSN/SAC</th>
+                  <th className="px-2 py-1">Qty</th><th className="px-2 py-1">Unit</th><th className="px-2 py-1">Rate</th>
+                  <th className="px-2 py-1">Discount</th><th className="px-2 py-1">GST %</th><th className="px-2 py-1 text-right">Amount</th><th />
+                </tr>
+              </thead>
+              <tbody>
+                {lines.map((l, idx) => (
+                  <tr key={idx} className="align-top">
+                    <td className="px-2 py-1 w-40">
+                      <select className={inputCls} value={l.productId ?? ''} onChange={(e) => pickProduct(idx, e.target.value)}>
+                        <option value="">-</option>
+                        {products.filter((p) => p.product.active).map((p) => <option key={p.product.id} value={p.product.id}>{p.product.name}</option>)}
+                      </select>
+                    </td>
+                    <td className="px-2 py-1"><input className={inputCls} value={l.description} onChange={(e) => updateLine(idx, { description: e.target.value })} required /></td>
+                    <td className="px-2 py-1 w-24"><input className={inputCls} value={l.hsnSac} onChange={(e) => updateLine(idx, { hsnSac: e.target.value })} /></td>
+                    <td className="px-2 py-1 w-20"><input className={inputCls} type="number" step="0.001" min="0.001" value={l.quantity} onChange={(e) => updateLine(idx, { quantity: e.target.value })} required /></td>
+                    <td className="px-2 py-1 w-20"><input className={inputCls} value={l.unit} onChange={(e) => updateLine(idx, { unit: e.target.value })} /></td>
+                    <td className="px-2 py-1 w-28"><input className={inputCls} type="number" step="0.01" min="0" value={l.unitPrice} onChange={(e) => updateLine(idx, { unitPrice: e.target.value })} required /></td>
+                    <td className="px-2 py-1 w-24"><input className={inputCls} type="number" step="0.01" min="0" value={l.discount} onChange={(e) => updateLine(idx, { discount: e.target.value })} /></td>
+                    <td className="px-2 py-1 w-24">
+                      <select className={inputCls} value={l.taxRate} onChange={(e) => updateLine(idx, { taxRate: e.target.value })}>
+                        {GST_RATES.map((r) => <option key={r} value={r}>{r}%</option>)}
+                      </select>
+                    </td>
+                    <td className="px-2 py-1 pt-3 text-right tabular-nums">{inr(calcs[idx]?.total)}</td>
+                    <td className="px-2 py-1 pt-2">
+                      {lines.length > 1 && (
+                        <button type="button" className="text-rose-500 hover:text-rose-700" title="Remove line" onClick={() => setLines((ls) => ls.filter((_, i) => i !== idx))}>&times;</button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="mt-4 flex flex-col gap-4 md:flex-row md:justify-between">
+            <div className="md:w-1/2">
+              <Field label="Notes / terms"><textarea className={inputCls} rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
+            </div>
+            <dl className="w-full max-w-xs space-y-1 text-sm">
+              <Row label="Subtotal" value={totals.subtotal} />
+              {totals.discount > 0 && <Row label="Discount" value={-totals.discount} />}
+              <Row label="Taxable value" value={totals.taxable} />
+              {intra ? (<><Row label="CGST" value={totals.cgst} /><Row label="SGST" value={totals.sgst} /></>) : <Row label="IGST" value={totals.igst} />}
+              {totals.roundOff !== 0 && <Row label="Round off" value={totals.roundOff} />}
+              <div className="flex justify-between border-t border-slate-200 pt-2 text-base font-semibold">
+                <dt>Total</dt><dd className="tabular-nums">{inr(totals.grand)}</dd>
+              </div>
+            </dl>
+          </div>
+        </Card>
+
+        <div className="flex justify-end gap-2">
+          <Button variant="secondary" onClick={() => navigate('/app/invoices')}>Cancel</Button>
+          <Button type="submit" disabled={busy || !business?.stateCode}>{busy ? 'Saving...' : 'Save & issue invoice'}</Button>
+        </div>
+      </form>
+    </>
+  );
+}
+
+function Row({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="flex justify-between text-slate-600">
+      <dt>{label}</dt>
+      <dd className="tabular-nums">{inr(value)}</dd>
+    </div>
+  );
+}
