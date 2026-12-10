@@ -42,12 +42,14 @@ public class BusinessController {
     private final BusinessRepository businesses;
     private final BusinessUserRepository members;
     private final BusinessAccessService access;
+    private final com.fasterxml.jackson.databind.ObjectMapper mapper;
 
     public BusinessController(BusinessRepository businesses, BusinessUserRepository members,
-                              BusinessAccessService access) {
+                              BusinessAccessService access, com.fasterxml.jackson.databind.ObjectMapper mapper) {
         this.businesses = businesses;
         this.members = members;
         this.access = access;
+        this.mapper = mapper;
     }
 
     @GetMapping
@@ -85,6 +87,47 @@ public class BusinessController {
         access.requireRole(businessId, BusinessUser.OWNER, BusinessUser.ADMIN);
         Business b = businesses.findById(businessId).orElseThrow(() -> ApiException.notFound("Business"));
         apply(b, req);
+        return b;
+    }
+
+    public record DocumentSettingsRequest(@Size(max = 420_000) String logoDataUrl, @Size(max = 10_000) String settings) {}
+
+    private static final java.util.regex.Pattern LOGO_PREFIX =
+            java.util.regex.Pattern.compile("^data:image/(png|jpeg|webp);base64,");
+    private static final int MAX_LOGO_BYTES = 300 * 1024;
+
+    /** Saves logo + layout options. SVG is not accepted (it can carry scripts). */
+    @PutMapping("/{businessId}/document-settings")
+    @Transactional
+    public Business documentSettings(@PathVariable Long businessId, @Valid @RequestBody DocumentSettingsRequest req) {
+        access.requireRole(businessId, BusinessUser.OWNER, BusinessUser.ADMIN);
+        Business b = businesses.findById(businessId).orElseThrow(() -> ApiException.notFound("Business"));
+
+        String logo = blankToNull(req.logoDataUrl());
+        if (logo != null) {
+            java.util.regex.Matcher m = LOGO_PREFIX.matcher(logo);
+            if (!m.find()) throw ApiException.badRequest("Logo must be a PNG, JPG or WebP image");
+            byte[] bytes;
+            try {
+                bytes = java.util.Base64.getDecoder().decode(logo.substring(m.end()));
+            } catch (IllegalArgumentException e) {
+                throw ApiException.badRequest("Logo image data is invalid");
+            }
+            if (bytes.length > MAX_LOGO_BYTES) throw ApiException.badRequest("Logo must be smaller than 300 KB");
+        }
+
+        String settings = blankToNull(req.settings());
+        if (settings != null) {
+            try {
+                com.fasterxml.jackson.databind.JsonNode node = mapper.readTree(settings);
+                if (node == null || !node.isObject()) throw ApiException.badRequest("Layout settings must be a JSON object");
+                settings = mapper.writeValueAsString(node); // normalised
+            } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+                throw ApiException.badRequest("Layout settings are not valid JSON");
+            }
+        }
+        b.setLogoDataUrl(logo);
+        b.setDocumentSettings(settings);
         return b;
     }
 

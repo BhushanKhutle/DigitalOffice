@@ -1,11 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { discountLabel } from '../../components/LineItemsEditor';
+import { TaxDocumentPrint } from '../../components/TaxDocumentPrint';
 import { Alert, Badge, Button, Card, Field, inputCls } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
 import { useBizPath, useBusiness } from '../../lib/business';
-import { displayDate, inr, isoDate, num } from '../../lib/format';
-import { stateName } from '../../lib/states';
+import { inr, isoDate } from '../../lib/format';
 import { PAYMENT_MODES, type Invoice } from '../../lib/types';
 import { paymentTone } from './Invoices';
 
@@ -47,7 +46,6 @@ export default function InvoiceView() {
   const active = inv.status !== 'CANCELLED';
   const outstanding = Number(inv.grandTotal) - Number(inv.amountPaid);
   const intra = inv.supplyType === 'INTRA';
-  const hasDiscount = inv.items.some((i) => Number(i.discount ?? 0) > 0);
 
   return (
     <>
@@ -72,90 +70,30 @@ export default function InvoiceView() {
       </div>
       {error && <Alert>{error}</Alert>}
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        <article className="print-area rounded-xl border border-slate-200 bg-white p-8 text-sm shadow-sm lg:col-span-2">
-          <div className="flex items-start justify-between gap-4 border-b border-slate-200 pb-4">
-            <div>
-              <h1 className="text-lg font-bold">{business?.legalName || business?.name}</h1>
-              <div className="text-slate-600">
-                {[business?.addressLine1, business?.addressLine2, business?.city, business?.pincode].filter(Boolean).join(', ')}
-              </div>
-              <div className="text-slate-600">{stateName(business?.stateCode)} ({business?.stateCode})</div>
-              {business?.gstin && <div className="font-medium">GSTIN: {business.gstin}</div>}
-              {business?.phone && <div className="text-slate-600">Ph: {business.phone}</div>}
-            </div>
-            <div className="text-right">
-              <div className="text-base font-bold uppercase tracking-wide text-indigo-700">
-                {isTax ? 'Tax Invoice' : 'Credit Note'}
-              </div>
-              <div className="mt-1 font-medium">{inv.invoiceNumber}</div>
-              <div className="text-slate-600">Date: {displayDate(inv.invoiceDate)}</div>
-              {inv.dueDate && <div className="text-slate-600">Due: {displayDate(inv.dueDate)}</div>}
-              {!active && <div className="mt-1 font-bold text-rose-600">CANCELLED</div>}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4 border-b border-slate-200 py-4">
-            <div>
-              <div className="text-xs font-semibold uppercase text-slate-500">Bill to</div>
-              <div className="font-medium">{inv.customerName}</div>
-              {inv.customerAddress && <div className="whitespace-pre-line text-slate-600">{inv.customerAddress}</div>}
-              {inv.customerGstin && <div>GSTIN: {inv.customerGstin}</div>}
-            </div>
-            <div className="text-right">
-              <div className="text-xs font-semibold uppercase text-slate-500">Place of supply</div>
-              <div>{stateName(inv.placeOfSupplyStateCode)} ({inv.placeOfSupplyStateCode})</div>
-            </div>
-          </div>
-
-          <table className="mt-4 w-full text-xs">
-            <thead>
-              <tr className="border-b border-slate-300 text-left">
-                <th className="py-1">#</th><th>Description</th><th>HSN/SAC</th><th className="text-right">Qty</th>
-                <th className="text-right">Rate</th>
-                {hasDiscount && <th className="text-right">Disc.</th>}
-                <th className="text-right">Taxable</th><th className="text-right">GST</th>
-                <th className="text-right">Amount</th>
-              </tr>
-            </thead>
-            <tbody>
-              {inv.items.map((i) => (
-                <tr key={i.id} className="border-b border-slate-100 align-top">
-                  <td className="py-1">{i.lineNo}</td>
-                  <td>{i.description}</td>
-                  <td>{i.hsnSac}</td>
-                  <td className="text-right">{num(i.quantity, 3)} {i.unit}</td>
-                  <td className="text-right">{num(i.unitPrice)}</td>
-                  {hasDiscount && <td className="text-right">{discountLabel(i)}</td>}
-                  <td className="text-right">{num(i.taxableValue)}</td>
-                  <td className="text-right">{Number(i.taxRate)}%</td>
-                  <td className="text-right">{num(i.lineTotal)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-
-          <div className="mt-4 flex justify-between gap-6">
-            <div className="max-w-xs text-xs text-slate-600">
-              {inv.notes && <p className="whitespace-pre-line">{inv.notes}</p>}
-              {business?.bankDetails && (
-                <div className="mt-3">
-                  <div className="font-semibold text-slate-700">Bank details</div>
-                  <p className="whitespace-pre-line">{business.bankDetails}</p>
-                </div>
-              )}
-            </div>
-            <dl className="w-64 space-y-1">
-              <Line label="Taxable value" v={inv.taxableTotal} />
-              {intra ? (<><Line label="CGST" v={inv.cgstTotal} /><Line label="SGST" v={inv.sgstTotal} /></>) : <Line label="IGST" v={inv.igstTotal} />}
-              {Number(inv.roundOff) !== 0 && <Line label="Round off" v={inv.roundOff} />}
-              <div className="flex justify-between border-t border-slate-300 pt-1 text-base font-bold">
-                <dt>Total</dt><dd>{inr(inv.grandTotal)}</dd>
-              </div>
-            </dl>
-          </div>
-          <div className="mt-10 text-right text-xs text-slate-500">For {business?.name}<br /><br /><br />Authorised signatory</div>
-        </article>
+      <div className="grid gap-6 xl:grid-cols-[1fr_300px]">
+        <div className="min-w-0 overflow-x-auto">
+          <TaxDocumentPrint
+            business={business}
+            title={isTax ? 'Tax Invoice' : 'Credit Note'}
+            number={inv.invoiceNumber}
+            date={inv.invoiceDate}
+            extraDates={[['Due date', inv.dueDate]]}
+            partyLabel="Bill to"
+            partyName={inv.customerName}
+            partyAddress={inv.customerAddress}
+            partyGstin={inv.customerGstin}
+            placeOfSupply={inv.placeOfSupplyStateCode}
+            intra={intra}
+            items={inv.items}
+            totals={{
+              subtotal: inv.subtotal, discount: inv.discountTotal, taxable: inv.taxableTotal, cgst: inv.cgstTotal,
+              sgst: inv.sgstTotal, igst: inv.igstTotal, roundOff: inv.roundOff, grand: inv.grandTotal,
+            }}
+            notes={inv.notes}
+            status={!active ? 'Cancelled' : undefined}
+            watermark={!active ? 'Cancelled' : undefined}
+          />
+        </div>
 
         <div className="no-print space-y-6">
           <Card title="Status">
@@ -164,6 +102,7 @@ export default function InvoiceView() {
               {isTax && <div className="flex justify-between"><span>Payment</span><Badge tone={paymentTone(inv.paymentStatus)}>{inv.paymentStatus}</Badge></div>}
               {isTax && <div className="flex justify-between"><span>Paid</span><span className="tabular-nums">{inr(inv.amountPaid)}</span></div>}
               {isTax && <div className="flex justify-between font-medium"><span>Outstanding</span><span className="tabular-nums">{inr(outstanding)}</span></div>}
+              <Link to="/app/business#layout" className="block pt-2 text-xs text-indigo-600 hover:underline">Change logo / invoice layout</Link>
               {inv.originalInvoiceId && (
                 <Link to={`/app/invoices/${inv.originalInvoiceId}`} className="block text-indigo-600 hover:underline">View original invoice</Link>
               )}
@@ -190,14 +129,5 @@ export default function InvoiceView() {
         </div>
       </div>
     </>
-  );
-}
-
-function Line({ label, v }: { label: string; v: number }) {
-  return (
-    <div className="flex justify-between text-slate-600">
-      <dt>{label}</dt>
-      <dd>{inr(v)}</dd>
-    </div>
   );
 }

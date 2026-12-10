@@ -32,7 +32,10 @@ body { @apply bg-slate-50 text-slate-800 antialiased; font-family: Inter, system
 
 /* ---------- Print: only .print-area is printed ---------- */
 @media print {
-  @page { size: A4; margin: 0; }
+  @page { margin: 0; }
+  /* keep the coloured table header / total bar when printing or saving as PDF */
+  .print-area, .print-area * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .print-area tr { break-inside: avoid; }
   body { background: white; }
   body * { visibility: hidden; }
   .print-area, .print-area * { visibility: visible; }

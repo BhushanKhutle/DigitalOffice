@@ -103,6 +103,21 @@ def run(api, suffix):
     home_state = biz["stateCode"]
     other_state = "24" if home_state != "24" else "29"
 
+    # ---------------- Document layout (logo + settings) ----------------
+    png_1x1 = ("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk"
+               "YPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")
+    layout = json.dumps({"logoPosition": "right", "accentColor": "#0f766e", "terms": "Test terms"})
+    st, b2 = api.call("PUT", f"{bp}/document-settings", {"logoDataUrl": png_1x1, "settings": layout})
+    check("Layout", "save logo + layout settings", st == 200 and b2.get("logoDataUrl", "").startswith("data:image/png")
+          and json.loads(b2["documentSettings"])["logoPosition"] == "right")
+    st, _ = api.call("PUT", f"{bp}/document-settings",
+                     {"logoDataUrl": "data:image/svg+xml;base64,PHN2Zy8+", "settings": layout}, expect_error=True)
+    check("Layout", "SVG logo rejected (400)", st == 400, f"got {st}")
+    st, _ = api.call("PUT", f"{bp}/document-settings", {"settings": "[1,2,3]"}, expect_error=True)
+    check("Layout", "non-object settings rejected (400)", st == 400, f"got {st}")
+    api.call("PUT", f"{bp}/document-settings",
+             {"logoDataUrl": biz.get("logoDataUrl"), "settings": biz.get("documentSettings")})  # restore
+
     # ---------------- Customers ----------------
     _, c_local = api.call("POST", f"{bp}/customers", {"name": f"Test Local {suffix}", "stateCode": home_state, "gstin": ""})
     _, c_other = api.call("POST", f"{bp}/customers", {"name": f"Test Other {suffix}", "stateCode": other_state, "gstin": ""})

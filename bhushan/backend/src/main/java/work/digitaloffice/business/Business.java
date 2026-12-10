@@ -24,4 +24,8 @@ public class Business extends BaseEntity {
     private String email;
     private String invoicePrefix = "INV";
     private String bankDetails;
+    /** data:image/png|jpeg|webp;base64,... (validated in BusinessController) */
+    private String logoDataUrl;
+    /** JSON object with invoice/quotation layout options; defaults are applied by the frontend */
+    private String documentSettings;
 }

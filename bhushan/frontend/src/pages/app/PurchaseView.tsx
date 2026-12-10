@@ -1,12 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { discountLabel } from '../../components/LineItemsEditor';
-import { Alert, Badge, Button, Card, Field, inputCls, Spinner, Td, Th } from '../../components/ui';
+import { TaxDocumentPrint } from '../../components/TaxDocumentPrint';
+import { Alert, Badge, Button, Card, Field, inputCls, Spinner } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
 import { useBizPath, useBusiness } from '../../lib/business';
-import { displayDate, inr, isoDate, num } from '../../lib/format';
-import { stateName } from '../../lib/states';
-import { PAYMENT_MODES, type Purchase, type SupplierView } from '../../lib/types';
+import { inr, isoDate } from '../../lib/format';
+import { PAYMENT_MODES, type InvoiceItem, type Purchase, type SupplierView } from '../../lib/types';
 import { paymentTone } from './Invoices';
 
 export default function PurchaseView() {
@@ -57,58 +56,34 @@ export default function PurchaseView() {
       <div className="no-print mb-4 flex flex-wrap items-center justify-between gap-2">
         <Link to="/app/purchases" className="text-sm text-indigo-600 hover:underline">&larr; All purchases</Link>
         <div className="flex gap-2">
-          <Button variant="secondary" onClick={() => window.print()}>Print</Button>
+          <Button variant="secondary" onClick={() => window.print()}>Print / Save PDF</Button>
           {active && isManager && Number(p.amountPaid) === 0 && <Button variant="danger" onClick={cancel}>Cancel purchase</Button>}
         </div>
       </div>
       {error && <Alert>{error}</Alert>}
-      <div className="grid gap-6 lg:grid-cols-3">
-        <article className="print-area rounded-xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-2">
-          <div className="flex flex-wrap justify-between gap-4 border-b border-slate-200 pb-4 text-sm">
-            <div>
-              <div className="text-xs font-semibold uppercase text-slate-500">Supplier</div>
-              <div className="font-semibold">{supplier?.supplier.name ?? `#${p.supplierId}`}</div>
-              {supplier?.supplier.gstin && <div>GSTIN: {supplier.supplier.gstin}</div>}
-              {supplier?.supplier.stateCode && <div className="text-slate-500">{stateName(supplier.supplier.stateCode)}</div>}
-            </div>
-            <div className="text-right">
-              <div className="text-base font-bold uppercase text-indigo-700">Purchase</div>
-              <div>Bill no: {p.supplierInvoiceNumber || '-'}</div>
-              <div>Date: {displayDate(p.purchaseDate)}</div>
-              {!active && <div className="font-bold text-rose-600">CANCELLED</div>}
-            </div>
-          </div>
-          <div className="-mx-6 mt-4 overflow-x-auto">
-            <table className="w-full">
-              <thead><tr><Th>Description</Th><Th>HSN</Th><Th right>Qty</Th><Th right>Rate</Th><Th right>Disc.</Th><Th right>Taxable</Th><Th right>GST</Th><Th right>Total</Th></tr></thead>
-              <tbody>
-                {p.items.map((i) => (
-                  <tr key={i.id}>
-                    <Td>{i.description}</Td>
-                    <Td>{i.hsnSac}</Td>
-                    <Td right>{num(i.quantity, 3)} {i.unit}</Td>
-                    <Td right>{num(i.unitPrice)}</Td>
-                    <Td right>{discountLabel(i)}</Td>
-                    <Td right>{num(i.taxableValue)}</Td>
-                    <Td right>{num(i.taxAmount)} <span className="text-xs text-slate-400">({Number(i.taxRate)}%)</span></Td>
-                    <Td right>{num(i.lineTotal)}</Td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <dl className="ml-auto mt-4 w-64 space-y-1 text-sm">
-            <div className="flex justify-between"><dt>Taxable</dt><dd>{inr(p.taxableTotal)}</dd></div>
-            {intra ? (
-              <>
-                <div className="flex justify-between"><dt>CGST (input)</dt><dd>{inr(p.cgstTotal)}</dd></div>
-                <div className="flex justify-between"><dt>SGST (input)</dt><dd>{inr(p.sgstTotal)}</dd></div>
-              </>
-            ) : <div className="flex justify-between"><dt>IGST (input)</dt><dd>{inr(p.igstTotal)}</dd></div>}
-            <div className="flex justify-between border-t border-slate-200 pt-1 font-bold"><dt>Total</dt><dd>{inr(p.grandTotal)}</dd></div>
-          </dl>
-          {p.notes && <p className="mt-4 whitespace-pre-line text-sm text-slate-600">{p.notes}</p>}
-        </article>
+      <div className="grid gap-6 xl:grid-cols-[1fr_300px]">
+        <div className="min-w-0 overflow-x-auto">
+          <TaxDocumentPrint
+            business={business}
+            title="Purchase Bill"
+            number={p.supplierInvoiceNumber || `PUR-${p.id}`}
+            date={p.purchaseDate}
+            partyLabel="Supplier (bill from)"
+            partyName={supplier?.supplier.name ?? `Supplier #${p.supplierId}`}
+            partyAddress={supplier?.supplier.address}
+            partyGstin={supplier?.supplier.gstin}
+            placeOfSupply={supplier?.supplier.stateCode}
+            intra={intra}
+            items={p.items.map((i, idx): InvoiceItem => ({ ...i, lineNo: idx + 1 }))}
+            totals={{
+              taxable: p.taxableTotal, cgst: p.cgstTotal, sgst: p.sgstTotal, igst: p.igstTotal,
+              roundOff: Number(p.grandTotal) - Number(p.taxableTotal) - Number(p.taxTotal), grand: p.grandTotal,
+            }}
+            notes={p.notes}
+            status={!active ? 'Cancelled' : undefined}
+            watermark={!active ? 'Cancelled' : undefined}
+          />
+        </div>
 
         <div className="no-print space-y-6">
           <Card title="Payment">

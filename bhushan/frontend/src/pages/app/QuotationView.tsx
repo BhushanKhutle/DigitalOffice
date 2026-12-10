@@ -62,8 +62,8 @@ export default function QuotationView() {
         </div>
       </div>
       {error && <Alert>{error}</Alert>}
-      <div className="grid gap-6 lg:grid-cols-3">
-        <div className="lg:col-span-2">
+      <div className="grid gap-6 xl:grid-cols-[1fr_300px]">
+        <div className="min-w-0 overflow-x-auto">
           <TaxDocumentPrint
             business={business}
             title="Quotation"
@@ -77,9 +77,13 @@ export default function QuotationView() {
             placeOfSupply={qt.placeOfSupplyStateCode}
             intra={qt.supplyType === 'INTRA'}
             items={qt.items}
-            totals={{ taxable: qt.taxableTotal, cgst: qt.cgstTotal, sgst: qt.sgstTotal, igst: qt.igstTotal, roundOff: qt.roundOff, grand: qt.grandTotal }}
+            totals={{
+              subtotal: qt.subtotal, discount: qt.discountTotal, taxable: qt.taxableTotal, cgst: qt.cgstTotal,
+              sgst: qt.sgstTotal, igst: qt.igstTotal, roundOff: qt.roundOff, grand: qt.grandTotal,
+            }}
             notes={qt.notes}
             watermark={st === 'EXPIRED' || st === 'REJECTED' ? st : undefined}
+            status={st === 'EXPIRED' || st === 'REJECTED' ? st : undefined}
           />
         </div>
         <div className="no-print space-y-6">
@@ -109,6 +113,7 @@ export default function QuotationView() {
               </div>
             )}
           </Card>
+          <Link to="/app/business#layout" className="block text-xs text-indigo-600 hover:underline">Change logo / quotation layout</Link>
           <Card title="Tip">
             <p className="text-sm text-slate-600">
               Use <b>Print / Save PDF</b> to send the quotation. Converting copies every line to a new invoice dated today

@@ -5,8 +5,9 @@ import { api, errorMessage } from '../../lib/api';
 import { useBusiness } from '../../lib/business';
 import { STATES } from '../../lib/states';
 import type { Business } from '../../lib/types';
+import { DocumentLayoutSettings } from './DocumentLayoutSettings';
 
-type Form = Omit<Business, 'id'>;
+type Form = Omit<Business, 'id' | 'logoDataUrl' | 'documentSettings'>;
 
 const empty: Form = {
   name: '', legalName: '', gstin: '', stateCode: '', addressLine1: '', addressLine2: '', city: '',
@@ -22,6 +23,13 @@ export default function BusinessProfile() {
   const [busy, setBusy] = useState(false);
 
   const isNew = creatingNew || !business;
+
+  // Scroll to the layout section when opened via /app/business#layout
+  useEffect(() => {
+    if (window.location.hash === '#layout' && business) {
+      setTimeout(() => document.getElementById('layout')?.scrollIntoView({ behavior: 'smooth' }), 100);
+    }
+  }, [business?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (business && !creatingNew) {
@@ -129,6 +137,7 @@ export default function BusinessProfile() {
           </div>
         </Card>
       </form>
+      {!isNew && <DocumentLayoutSettings />}
     </>
   );
 }

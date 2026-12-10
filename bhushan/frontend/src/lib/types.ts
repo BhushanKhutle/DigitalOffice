@@ -19,6 +19,9 @@ export interface Business {
   email?: string;
   invoicePrefix?: string;
   bankDetails?: string;
+  logoDataUrl?: string;
+  /** JSON string, see lib/docSettings.ts */
+  documentSettings?: string;
 }
 
 export interface Customer {
