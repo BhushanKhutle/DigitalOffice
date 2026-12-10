@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppLayout } from './components/AppLayout';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { PublicLayout } from './components/PublicLayout';
 import { RequireAuth } from './components/RequireAuth';
 import { Spinner } from './components/ui';
@@ -24,6 +25,19 @@ const InvoiceForm = lazy(() => import('./pages/app/InvoiceForm'));
 const InvoiceView = lazy(() => import('./pages/app/InvoiceView'));
 const Finance = lazy(() => import('./pages/app/Finance'));
 const Subscription = lazy(() => import('./pages/app/Subscription'));
+const Quotations = lazy(() => import('./pages/app/Quotations'));
+const QuotationForm = lazy(() => import('./pages/app/QuotationForm'));
+const QuotationView = lazy(() => import('./pages/app/QuotationView'));
+const Suppliers = lazy(() => import('./pages/app/Suppliers'));
+const Purchases = lazy(() => import('./pages/app/Purchases'));
+const PurchaseForm = lazy(() => import('./pages/app/PurchaseForm'));
+const PurchaseView = lazy(() => import('./pages/app/PurchaseView'));
+const Employees = lazy(() => import('./pages/app/Employees'));
+const Attendance = lazy(() => import('./pages/app/Attendance'));
+const Salary = lazy(() => import('./pages/app/Salary'));
+const Reports = lazy(() => import('./pages/app/Reports'));
+const Team = lazy(() => import('./pages/app/Team'));
+const Reminders = lazy(() => import('./pages/app/Reminders'));
 
 export default function App() {
   return (
@@ -38,9 +52,9 @@ export default function App() {
             </Route>
 
             {/* Local-first editors: no registration required */}
-            <Route path="/sheet" element={<SheetEditor />} />
-            <Route path="/writer" element={<WriterEditor />} />
-            <Route path="/pdf" element={<PdfTools />} />
+            <Route path="/sheet" element={<ErrorBoundary><SheetEditor /></ErrorBoundary>} />
+            <Route path="/writer" element={<ErrorBoundary><WriterEditor /></ErrorBoundary>} />
+            <Route path="/pdf" element={<ErrorBoundary><PdfTools /></ErrorBoundary>} />
 
             <Route
               path="/app"
@@ -61,6 +75,20 @@ export default function App() {
               <Route path="invoices/:id" element={<InvoiceView />} />
               <Route path="finance" element={<Finance />} />
               <Route path="subscription" element={<Subscription />} />
+              <Route path="quotations" element={<Quotations />} />
+              <Route path="quotations/new" element={<QuotationForm />} />
+              <Route path="quotations/:id" element={<QuotationView />} />
+              <Route path="quotations/:id/edit" element={<QuotationForm />} />
+              <Route path="suppliers" element={<Suppliers />} />
+              <Route path="purchases" element={<Purchases />} />
+              <Route path="purchases/new" element={<PurchaseForm />} />
+              <Route path="purchases/:id" element={<PurchaseView />} />
+              <Route path="employees" element={<Employees />} />
+              <Route path="attendance" element={<Attendance />} />
+              <Route path="salary" element={<Salary />} />
+              <Route path="reports" element={<Reports />} />
+              <Route path="team" element={<Team />} />
+              <Route path="reminders" element={<Reminders />} />
             </Route>
 
             <Route path="*" element={<Navigate to="/" replace />} />

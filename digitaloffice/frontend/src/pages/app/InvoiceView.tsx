@@ -10,7 +10,7 @@ import { paymentTone } from './Invoices';
 
 export default function InvoiceView() {
   const { id } = useParams();
-  const { business } = useBusiness();
+  const { business, isManager } = useBusiness();
   const biz = useBizPath();
   const navigate = useNavigate();
   const [inv, setInv] = useState<Invoice | null>(null);
@@ -54,13 +54,13 @@ export default function InvoiceView() {
         <div className="flex flex-wrap gap-2">
           <Button onClick={() => window.print()}>Print / Save PDF</Button>
           {isTax && <Button variant="secondary" onClick={() => navigate(`/app/invoices/new?from=${inv.id}`)}>Duplicate</Button>}
-          {isTax && active && (
+          {isTax && active && isManager && (
             <Button variant="secondary" onClick={() => confirm('Create a full credit note for this invoice?') &&
               act(() => api<Invoice>(biz(`/invoices/${inv.id}/credit-note`), { method: 'POST' }), true)}>
               Credit note
             </Button>
           )}
-          {isTax && active && Number(inv.amountPaid) === 0 && (
+          {isTax && active && isManager && Number(inv.amountPaid) === 0 && (
             <Button variant="danger" onClick={() => confirm('Cancel this invoice? Stock will be restored.') &&
               act(() => api<Invoice>(biz(`/invoices/${inv.id}/cancel`), { method: 'POST' }))}>
               Cancel invoice

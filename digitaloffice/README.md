@@ -95,11 +95,12 @@ Flow (as per section 9 of the spec): GIS button -> ID token -> `POST /api/auth/g
 
 ## 5. Not yet implemented (roadmap)
 
+> **Release 0.2.0:** Quotations, Purchases & Suppliers, Attendance, Salary, Reports and Product categories are now implemented. See `docs/AUDIT_AND_COMPLIANCE_REPORT.md` for the full requirement-by-requirement status, API list and test plan, and run `scripts/smoke_test.py` for automated end-to-end checks.
+
 | Spec item | Status / next step |
 |---|---|
-| Quotations (4.2) | Tables exist. Add service + screens, plus "convert to invoice" (reuse `InvoiceService.create`). |
-| Purchases & suppliers (4.5) | Tables exist. Purchase should post stock IN. |
-| Attendance (4.6), salary (4.7) | Tables exist. Payroll needs a legal review before release, as the spec notes. |
+| Payroll statutory deductions (PF/ESI/PT/TDS) | Salary register is in place. Statutory rules need a legal review, as the spec notes. |
+| PDF basic annotations | Next item for the PDF module. |
 | Payments & subscriptions (Phase 4) | Razorpay/Cashfree order -> checkout -> **webhook with signature verification** -> activate `do_subscriptions`. Add server-side entitlement checks (never trust the frontend). |
 | Cloud documents (12.2) | `do_documents`/`do_document_versions` exist. Add S3-compatible storage with presigned URLs and quotas. |
 | PDF annotations, Writer headers/footers/page numbers, Sheet charts | Future-feature lists in section 3. |

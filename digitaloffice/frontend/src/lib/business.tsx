@@ -4,9 +4,15 @@ import type { Business } from './types';
 
 const ACTIVE_KEY = 'do_active_business';
 
+export type Role = 'OWNER' | 'ADMIN' | 'STAFF';
+
 interface BusinessState {
   businesses: Business[];
   business: Business | null;
+  /** Current user's role in the active business (null while loading). UI hint only - the server enforces it. */
+  role: Role | null;
+  /** OWNER or ADMIN */
+  isManager: boolean;
   loading: boolean;
   setActive: (id: number) => void;
   refresh: () => Promise<Business[]>;
@@ -20,6 +26,7 @@ export function BusinessProvider({ children }: { children: ReactNode }) {
     const v = localStorage.getItem(ACTIVE_KEY);
     return v ? Number(v) : null;
   });
+  const [role, setRole] = useState<Role | null>(null);
   const [loading, setLoading] = useState(true);
 
   const refresh = useCallback(async () => {
@@ -40,8 +47,18 @@ export function BusinessProvider({ children }: { children: ReactNode }) {
 
   const business = businesses.find((b) => b.id === activeId) ?? businesses[0] ?? null;
 
+  useEffect(() => {
+    setRole(null);
+    if (!business) return;
+    api<{ role: Role }>(`/businesses/${business.id}/members/me`)
+      .then((r) => setRole(r.role))
+      .catch(() => setRole('STAFF'));
+  }, [business?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
   return (
-    <BusinessContext.Provider value={{ businesses, business, loading, setActive, refresh }}>
+    <BusinessContext.Provider
+      value={{ businesses, business, role, isManager: role === 'OWNER' || role === 'ADMIN', loading, setActive, refresh }}
+    >
       {children}
     </BusinessContext.Provider>
   );

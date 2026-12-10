@@ -23,6 +23,15 @@ public class BusinessAccessService {
                 .orElseThrow(() -> ApiException.notFound("Business"));
     }
 
+    /** OWNER or ADMIN: cancellations, deletions, salary, employees, team. */
+    public BusinessUser requireManager(Long businessId) {
+        return requireRole(businessId, BusinessUser.OWNER, BusinessUser.ADMIN);
+    }
+
+    public boolean isStaff(Long businessId) {
+        return BusinessUser.STAFF.equals(require(businessId).getRole());
+    }
+
     public BusinessUser requireRole(Long businessId, String... roles) {
         BusinessUser m = require(businessId);
         if (Arrays.stream(roles).noneMatch(r -> r.equals(m.getRole()))) {

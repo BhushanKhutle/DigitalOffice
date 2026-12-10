@@ -41,7 +41,10 @@ public class InventoryController {
             @DecimalMin("0") BigDecimal lowStockThreshold,
             boolean service,
             Boolean active,
-            @DecimalMin("0") BigDecimal openingStock) {}
+            @DecimalMin("0") BigDecimal openingStock,
+            Long categoryId) {}
+
+    public record CategoryRequest(@NotBlank @Size(max = 100) String name) {}
 
     public record StockMovementRequest(
             @NotNull Long productId,
@@ -56,13 +59,47 @@ public class InventoryController {
     private final StockMovementRepository movements;
     private final StockService stock;
     private final BusinessAccessService access;
+    private final ProductCategoryRepository categories;
 
     public InventoryController(ProductRepository products, StockMovementRepository movements, StockService stock,
-                               BusinessAccessService access) {
+                               BusinessAccessService access, ProductCategoryRepository categories) {
         this.products = products;
         this.movements = movements;
         this.stock = stock;
         this.access = access;
+        this.categories = categories;
+    }
+
+    @GetMapping("/product-categories")
+    @Transactional(readOnly = true)
+    public List<ProductCategory> listCategories(@PathVariable Long businessId) {
+        access.require(businessId);
+        return categories.findByBusinessIdOrderByNameAsc(businessId);
+    }
+
+    @PostMapping("/product-categories")
+    @Transactional
+    public ProductCategory createCategory(@PathVariable Long businessId, @Valid @RequestBody CategoryRequest req) {
+        access.require(businessId);
+        String name = req.name().trim();
+        if (categories.existsByBusinessIdAndNameIgnoreCase(businessId, name)) {
+            throw ApiException.conflict("Category '" + name + "' already exists");
+        }
+        ProductCategory c = new ProductCategory();
+        c.setBusinessId(businessId);
+        c.setName(name);
+        return categories.save(c);
+    }
+
+    @PutMapping("/product-categories/{categoryId}")
+    @Transactional
+    public ProductCategory renameCategory(@PathVariable Long businessId, @PathVariable Long categoryId,
+                                          @Valid @RequestBody CategoryRequest req) {
+        access.require(businessId);
+        ProductCategory c = categories.findByIdAndBusinessId(categoryId, businessId)
+                .orElseThrow(() -> ApiException.notFound("Category"));
+        c.setName(req.name().trim());
+        return c;
     }
 
     @GetMapping("/products")
@@ -85,6 +122,7 @@ public class InventoryController {
         Product p = new Product();
         p.setBusinessId(businessId);
         apply(p, req);
+        p.setCategoryId(checkedCategory(businessId, req.categoryId()));
         p = products.save(p);
         if (!p.isService() && req.openingStock() != null && req.openingStock().signum() > 0) {
             stock.record(businessId, p.getId(), StockService.OPENING, req.openingStock(), LocalDate.now(),
@@ -101,7 +139,14 @@ public class InventoryController {
         Product p = products.findByIdAndBusinessId(productId, businessId)
                 .orElseThrow(() -> ApiException.notFound("Product"));
         apply(p, req);
+        p.setCategoryId(checkedCategory(businessId, req.categoryId()));
         return p;
+    }
+
+    private Long checkedCategory(Long businessId, Long categoryId) {
+        if (categoryId == null) return null;
+        return categories.findByIdAndBusinessId(categoryId, businessId)
+                .orElseThrow(() -> ApiException.notFound("Category")).getId();
     }
 
     @GetMapping("/products/{productId}/movements")

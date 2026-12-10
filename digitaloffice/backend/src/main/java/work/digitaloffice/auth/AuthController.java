@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import work.digitaloffice.business.TeamService;
 import work.digitaloffice.common.ApiException;
 import work.digitaloffice.config.AppProperties;
 import work.digitaloffice.security.CurrentUser;
@@ -35,12 +36,15 @@ public class AuthController {
     private final UserService users;
     private final JwtService jwt;
     private final AppProperties props;
+    private final TeamService team;
 
-    public AuthController(GoogleTokenVerifierService google, UserService users, JwtService jwt, AppProperties props) {
+    public AuthController(GoogleTokenVerifierService google, UserService users, JwtService jwt, AppProperties props,
+                          TeamService team) {
         this.google = google;
         this.users = users;
         this.jwt = jwt;
         this.props = props;
+        this.team = team;
     }
 
     /** Public: tells the frontend which sign-in options are available. */
@@ -57,6 +61,7 @@ public class AuthController {
         }
         User user = users.loginWithIdentity("GOOGLE", p.getSubject(), p.getEmail(),
                 (String) p.get("name"), (String) p.get("picture"));
+        team.acceptPendingInvites(user.getId(), p.getEmail()); // Google email is verified above
         return new AuthResponse(jwt.issue(user.getId()), UserDto.from(user));
     }
 
@@ -68,6 +73,7 @@ public class AuthController {
         }
         String email = req.email().trim().toLowerCase(Locale.ROOT);
         User user = users.loginWithIdentity("DEV", email, email, req.name(), null);
+        team.acceptPendingInvites(user.getId(), email);
         return new AuthResponse(jwt.issue(user.getId()), UserDto.from(user));
     }
 

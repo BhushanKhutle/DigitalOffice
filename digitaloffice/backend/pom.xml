@@ -12,7 +12,7 @@
 
     <groupId>work.digitaloffice</groupId>
     <artifactId>digitaloffice-api</artifactId>
-    <version>0.1.0-SNAPSHOT</version>
+    <version>0.3.0-SNAPSHOT</version>
     <name>DigitalOffice API</name>
     <description>Backend for DigitalOffice.work</description>
 
@@ -63,6 +63,13 @@
             <groupId>com.google.api-client</groupId>
             <artifactId>google-api-client</artifactId>
             <version>${google-api-client.version}</version>
+            <exclusions>
+                <!-- spring-jcl already provides the commons-logging API -->
+                <exclusion>
+                    <groupId>commons-logging</groupId>
+                    <artifactId>commons-logging</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
 
         <!-- DigitalOffice session JWT -->

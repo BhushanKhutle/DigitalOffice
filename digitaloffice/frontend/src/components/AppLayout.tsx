@@ -1,6 +1,7 @@
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
 import { useBusiness } from '../lib/business';
+import { ErrorBoundary } from './ErrorBoundary';
 import { Logo, Spinner } from './ui';
 
 const sections = [
@@ -17,18 +18,42 @@ const sections = [
     ],
   },
   {
-    title: 'Business Tools',
+    title: 'Sales',
     items: [
       { to: '/app/invoices', label: 'GST Invoices' },
+      { to: '/app/quotations', label: 'Quotations' },
+      { to: '/app/reminders', label: 'Payment Reminders' },
       { to: '/app/customers', label: 'Customers' },
+    ],
+  },
+  {
+    title: 'Purchases & Stock',
+    items: [
+      { to: '/app/purchases', label: 'Purchases' },
+      { to: '/app/suppliers', label: 'Suppliers' },
       { to: '/app/products', label: 'Products & Stock' },
+    ],
+  },
+  {
+    title: 'Accounts',
+    items: [
       { to: '/app/finance', label: 'Sales & Expenses' },
+      { to: '/app/reports', label: 'Reports' },
+    ],
+  },
+  {
+    title: 'People',
+    items: [
+      { to: '/app/employees', label: 'Employees', manager: true },
+      { to: '/app/attendance', label: 'Attendance' },
+      { to: '/app/salary', label: 'Salary', manager: true },
     ],
   },
   {
     title: 'Account',
     items: [
       { to: '/app/business', label: 'Business Profile' },
+      { to: '/app/team', label: 'Team' },
       { to: '/app/subscription', label: 'Subscription' },
     ],
   },
@@ -36,7 +61,9 @@ const sections = [
 
 export function AppLayout() {
   const { user, logout } = useAuth();
-  const { business, businesses, setActive, loading } = useBusiness();
+  const { business, businesses, setActive, loading, isManager, role } = useBusiness();
+  const visible = (i: { manager?: boolean }) => !i.manager || isManager;
+  const navSections = sections.map((s) => ({ ...s, items: (s.items as { to: string; label: string; end?: boolean; manager?: boolean }[]).filter(visible) }));
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -68,15 +95,16 @@ export function AppLayout() {
         {business && businesses.length === 1 && (
           <div className="mx-4 mb-2 truncate rounded-md bg-slate-50 px-3 py-2 text-xs font-medium text-slate-600">{business.name}</div>
         )}
+        {role && <div className="mx-4 mb-1 text-[11px] text-slate-400">Your role: {role}</div>}
         <nav className="flex-1 overflow-y-auto px-2 pb-4">
-          {sections.map((s) => (
+          {navSections.map((s) => (
             <div key={s.title} className="mt-3">
               <div className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">{s.title}</div>
               {s.items.map((i) => (
                 <NavLink
                   key={i.to}
                   to={i.to}
-                  end={'end' in i ? i.end : false}
+                  end={i.end ?? false}
                   className={({ isActive }) =>
                     `block rounded-md px-3 py-1.5 text-sm ${isActive ? 'bg-indigo-50 font-medium text-indigo-700' : 'text-slate-600 hover:bg-slate-50'}`
                   }
@@ -114,13 +142,15 @@ export function AppLayout() {
             value={location.pathname}
             onChange={(e) => navigate(e.target.value)}
           >
-            {sections.flatMap((s) => s.items).map((i) => (
+            {navSections.flatMap((s) => s.items).map((i) => (
               <option key={i.to} value={i.to}>{i.label}</option>
             ))}
           </select>
         </header>
         <main className="mx-auto w-full max-w-6xl flex-1 p-4 md:p-8">
-          <Outlet />
+          <ErrorBoundary key={location.pathname}>
+            <Outlet />
+          </ErrorBoundary>
         </main>
       </div>
     </div>

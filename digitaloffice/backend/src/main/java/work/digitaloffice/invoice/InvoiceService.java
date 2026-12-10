@@ -157,7 +157,7 @@ public class InvoiceService {
     /** Creates a credit note that mirrors the original invoice's lines (full credit). */
     @Transactional
     public Invoice createCreditNote(Long businessId, Long invoiceId) {
-        access.require(businessId);
+        access.requireManager(businessId);
         Long userId = CurrentUser.id();
         Invoice orig = load(businessId, invoiceId);
         if (!Invoice.TAX_INVOICE.equals(orig.getInvoiceType())) {
@@ -242,7 +242,7 @@ public class InvoiceService {
     /** Cancels an unpaid invoice and reverses its stock movements. Invoices are never hard-deleted. */
     @Transactional
     public Invoice cancel(Long businessId, Long invoiceId) {
-        access.require(businessId);
+        access.requireManager(businessId);
         Long userId = CurrentUser.id();
         Invoice inv = load(businessId, invoiceId);
         if ("CANCELLED".equals(inv.getStatus())) {

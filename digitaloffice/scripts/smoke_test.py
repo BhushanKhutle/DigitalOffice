@@ -1,0 +1,293 @@
+#!/usr/bin/env python3
+"""
+DigitalOffice.work - end-to-end API test (stdlib only).
+
+Exercises every business module through the REST API and checks the arithmetic
+(GST, stock ledger, payments, salary) against hand-calculated expected values.
+Creates its own uniquely-named test records in the demo business, so it can be
+run repeatedly. Prints a PASS/FAIL report and exits non-zero on any failure.
+
+    python scripts/smoke_test.py --base-url http://localhost:8089
+    python scripts/smoke_test.py --base-url http://localhost:8089 --report test-report.md
+
+Requires DEV_LOGIN_ENABLED=true.
+"""
+
+import argparse
+import calendar
+import datetime as dt
+import json
+import sys
+import time
+import urllib.error
+import urllib.request
+
+RESULTS = []  # (module, check, ok, detail)
+
+
+class Api:
+    def __init__(self, base):
+        self.base = base.rstrip("/") + "/api"
+        self.token = None
+
+    def call(self, method, path, body=None, expect_error=False):
+        data = json.dumps(body).encode() if body is not None else None
+        headers = {"Accept": "application/json"}
+        if data is not None:
+            headers["Content-Type"] = "application/json"
+        if self.token:
+            headers["Authorization"] = f"Bearer {self.token}"
+        req = urllib.request.Request(self.base + path, data=data, method=method, headers=headers)
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                raw = r.read()
+                return r.status, (json.loads(raw) if raw else None)
+        except urllib.error.HTTPError as e:
+            raw = e.read().decode("utf-8", "replace")
+            try:
+                payload = json.loads(raw)
+            except ValueError:
+                payload = raw
+            if expect_error:
+                return e.code, payload
+            raise AssertionError(f"{method} {path} -> HTTP {e.code}: {raw[:300]}") from None
+
+
+def check(module, name, cond, detail=""):
+    RESULTS.append((module, name, bool(cond), detail))
+    mark = "PASS" if cond else "FAIL"
+    print(f"[{mark}] {module}: {name}" + (f"  ({detail})" if detail and not cond else ""))
+
+
+def approx(a, b, tol=0.01):
+    return abs(float(a) - float(b)) <= tol
+
+
+def run(api, suffix):
+    today = dt.date.today()
+    T = today.isoformat()
+
+    # ---------------- Auth & business ----------------
+    st, cfg = api.call("GET", "/auth/config")
+    check("Auth", "config endpoint", st == 200 and "devLoginEnabled" in cfg)
+    st, auth = api.call("POST", "/auth/dev-login", {"email": "demo@digitaloffice.work", "name": "Demo User"})
+    api.token = auth["token"]
+    check("Auth", "dev login returns JWT", bool(api.token))
+    tok, api.token = api.token, "invalid.token.value"
+    st, _ = api.call("GET", "/auth/me", expect_error=True)
+    check("Security", "invalid token rejected with 401", st == 401, f"got {st}")
+    api.token = tok
+    st, bizs = api.call("GET", "/businesses")
+    check("Business", "user has a business", st == 200 and len(bizs) > 0)
+    biz = bizs[0]
+    bp = f"/businesses/{biz['id']}"
+    st, _ = api.call("GET", "/businesses/999999/customers", expect_error=True)
+    check("Security", "other business is not accessible (404)", st == 404, f"got {st}")
+    home_state = biz["stateCode"]
+    other_state = "24" if home_state != "24" else "29"
+
+    # ---------------- Customers ----------------
+    _, c_local = api.call("POST", f"{bp}/customers", {"name": f"Test Local {suffix}", "stateCode": home_state, "gstin": ""})
+    _, c_other = api.call("POST", f"{bp}/customers", {"name": f"Test Other {suffix}", "stateCode": other_state, "gstin": ""})
+    check("Customers", "create 2 customers", c_local.get("id") and c_other.get("id"))
+    st, err = api.call("POST", f"{bp}/customers", {"name": "Bad GSTIN", "gstin": "12345"}, expect_error=True)
+    check("Validation", "invalid GSTIN rejected (400)", st == 400, f"got {st}")
+
+    # ---------------- Products & stock ----------------
+    _, prod = api.call("POST", f"{bp}/products", {
+        "name": f"Test Product {suffix}", "sku": f"T-{suffix}", "hsnSac": "8536", "unit": "NOS",
+        "salePrice": 1000, "purchasePrice": 600, "taxRate": 18, "lowStockThreshold": 5, "service": False,
+        "openingStock": 100})
+    pid = prod["id"]
+
+    def stock_of(product_id):
+        _, plist = api.call("GET", f"{bp}/products")
+        return float(next(p for p in plist if p["product"]["id"] == product_id)["stock"])
+
+    check("Inventory", "opening stock = 100", approx(stock_of(pid), 100))
+    api.call("POST", f"{bp}/stock-movements", {"productId": pid, "type": "ADJUSTMENT", "quantity": -3, "note": "damaged"})
+    check("Inventory", "adjustment -3 -> 97", approx(stock_of(pid), 97))
+    api.call("POST", f"{bp}/stock-movements", {"productId": pid, "type": "IN", "quantity": 3})
+    check("Inventory", "stock in +3 -> 100", approx(stock_of(pid), 100))
+    _, moves = api.call("GET", f"{bp}/products/{pid}/movements")
+    check("Inventory", "movement history has 3 rows", len(moves) == 3, f"got {len(moves)}")
+    _, cat = api.call("POST", f"{bp}/product-categories", {"name": f"Cat {suffix}"})
+    check("Inventory", "create category", cat.get("id"))
+
+    item = lambda q, price=1000, disc=0, rate=18: {  # noqa: E731
+        "productId": pid, "description": "Test item", "hsnSac": "8536", "quantity": q, "unit": "NOS",
+        "unitPrice": price, "discount": disc, "taxRate": rate}
+
+    # ---------------- Quotation -> invoice ----------------
+    _, qt = api.call("POST", f"{bp}/quotations", {
+        "customerId": c_local["id"], "quotationDate": T, "validUntil": T, "items": [item(2, disc=100)]})
+    # 2 x 1000 - 100 = 1900 taxable; 9% + 9% = 171 + 171; total 2242
+    check("Quotation", "intra-state taxable 1900", approx(qt["taxableTotal"], 1900))
+    check("Quotation", "CGST 171 / SGST 171 / IGST 0",
+          approx(qt["cgstTotal"], 171) and approx(qt["sgstTotal"], 171) and approx(qt["igstTotal"], 0))
+    check("Quotation", "grand total 2242", approx(qt["grandTotal"], 2242))
+    check("Quotation", "number format QT/YY-YY/NNNN", qt["quotationNumber"].startswith("QT/"), qt["quotationNumber"])
+    st, _ = api.call("POST", f"{bp}/quotations/{qt['id']}/convert", expect_error=True)
+    check("Quotation", "cannot convert before acceptance (400)", st == 400, f"got {st}")
+    api.call("POST", f"{bp}/quotations/{qt['id']}/status", {"status": "ACCEPTED"})
+    _, conv = api.call("POST", f"{bp}/quotations/{qt['id']}/convert")
+    _, inv1 = api.call("GET", f"{bp}/invoices/{conv['invoiceId']}")
+    check("Quotation", "converted invoice total 2242", approx(inv1["grandTotal"], 2242))
+    check("Integration", "invoice reduced stock to 98", approx(stock_of(pid), 98))
+    _, qt2 = api.call("GET", f"{bp}/quotations/{qt['id']}")
+    check("Quotation", "status CONVERTED and linked", qt2["status"] == "CONVERTED" and qt2["convertedInvoiceId"] == inv1["id"])
+
+    # ---------------- Invoice inter-state, payments, credit note, cancel ----------------
+    _, inv2 = api.call("POST", f"{bp}/invoices", {"customerId": c_other["id"], "invoiceDate": T, "items": [item(1)]})
+    check("Invoice", "inter-state IGST 180, total 1180",
+          approx(inv2["igstTotal"], 180) and approx(inv2["cgstTotal"], 0) and approx(inv2["grandTotal"], 1180))
+    check("Invoice", "invoice number <= 16 chars", len(inv2["invoiceNumber"]) <= 16, inv2["invoiceNumber"])
+    _, inv2 = api.call("POST", f"{bp}/invoices/{inv2['id']}/payments", {"amount": 500, "mode": "UPI"})
+    check("Invoice", "partial payment -> PARTIAL", inv2["paymentStatus"] == "PARTIAL")
+    st, _ = api.call("POST", f"{bp}/invoices/{inv2['id']}/payments", {"amount": 5000, "mode": "UPI"}, expect_error=True)
+    check("Invoice", "overpayment rejected (400)", st == 400, f"got {st}")
+    _, inv2 = api.call("POST", f"{bp}/invoices/{inv2['id']}/payments", {"amount": 680, "mode": "CASH"})
+    check("Invoice", "full payment -> PAID", inv2["paymentStatus"] == "PAID")
+    _, cn = api.call("POST", f"{bp}/invoices/{inv2['id']}/credit-note")
+    check("Invoice", "credit note created", cn["invoiceType"] == "CREDIT_NOTE" and cn["invoiceNumber"].startswith("CN/"))
+    _, inv3 = api.call("POST", f"{bp}/invoices", {"customerName": f"Walk-in {suffix}", "invoiceDate": T, "items": [item(4)]})
+    s_before = stock_of(pid)
+    api.call("POST", f"{bp}/invoices/{inv3['id']}/cancel")
+    check("Invoice", "cancel restores stock (+4)", approx(stock_of(pid), s_before + 4))
+
+    # ---------------- Purchases ----------------
+    _, sup = api.call("POST", f"{bp}/suppliers", {"name": f"Test Supplier {suffix}", "stateCode": other_state})
+    _, pur = api.call("POST", f"{bp}/purchases", {
+        "supplierId": sup["id"], "supplierInvoiceNumber": f"B-{suffix}", "purchaseDate": T,
+        "items": [{"productId": pid, "description": "Restock", "quantity": 10, "unitPrice": 500, "discount": 0, "taxRate": 18}]})
+    check("Purchase", "inter-state input IGST 900, total 5900",
+          approx(pur["igstTotal"], 900) and approx(pur["grandTotal"], 5900))
+    check("Integration", "purchase added stock (+10)", approx(stock_of(pid), s_before + 14))
+    st, _ = api.call("POST", f"{bp}/purchases", {
+        "supplierId": sup["id"], "supplierInvoiceNumber": f"B-{suffix}", "purchaseDate": T,
+        "items": [{"description": "dup", "quantity": 1, "unitPrice": 1, "taxRate": 0}]}, expect_error=True)
+    check("Purchase", "duplicate supplier bill rejected (409)", st == 409, f"got {st}")
+    _, sups = api.call("GET", f"{bp}/suppliers")
+    sv = next(s for s in sups if s["supplier"]["id"] == sup["id"])
+    check("Purchase", "supplier outstanding 5900", approx(sv["outstanding"], 5900))
+    _, pur = api.call("POST", f"{bp}/purchases/{pur['id']}/payments", {"amount": 5900, "mode": "BANK"})
+    check("Purchase", "supplier payment -> PAID", pur["paymentStatus"] == "PAID")
+    _, plist = api.call("GET", f"{bp}/products")
+    pp = next(p for p in plist if p["product"]["id"] == pid)["product"]["purchasePrice"]
+    check("Purchase", "latest purchase price updated to 500", approx(pp, 500))
+
+    # ---------------- Finance ----------------
+    _, sale = api.call("POST", f"{bp}/finance/sales", {"saleDate": T, "amount": 1234.5, "paymentMode": "CASH"})
+    _, exp = api.call("POST", f"{bp}/finance/expenses", {"expenseDate": T, "amount": 234.5, "paymentMode": "UPI", "category": "Other"})
+    _, summ = api.call("GET", f"{bp}/finance/summary?from={T}&to={T}")
+    check("Finance", "summary includes test sale and expense",
+          float(summ["totalSales"]) >= 1234.5 and float(summ["totalExpenses"]) >= 234.5)
+    st, _ = api.call("DELETE", f"{bp}/finance/sales/{sale['id']}")
+    api.call("DELETE", f"{bp}/finance/expenses/{exp['id']}")
+    check("Finance", "delete entry (204)", st == 204)
+
+    # ---------------- HR: attendance & salary ----------------
+    _, emp = api.call("POST", f"{bp}/employees", {
+        "employeeCode": f"T{suffix}"[-30:], "name": f"Test Employee {suffix}", "monthlySalary": 30000,
+        "joiningDate": "2020-01-01", "active": True})
+    entries_today = [{"employeeId": emp["id"], "status": "ABSENT"}]
+    api.call("PUT", f"{bp}/attendance", {"date": T, "entries": entries_today})
+    absent = 1.0
+    yesterday = today - dt.timedelta(days=1)
+    if yesterday.month == today.month:
+        api.call("PUT", f"{bp}/attendance", {"date": yesterday.isoformat(),
+                                               "entries": [{"employeeId": emp["id"], "status": "HALF_DAY"}]})
+        absent += 0.5
+    st, _ = api.call("PUT", f"{bp}/attendance", {"date": (today + dt.timedelta(days=1)).isoformat(),
+                                                   "entries": entries_today}, expect_error=True)
+    check("Attendance", "future date rejected (400)", st == 400, f"got {st}")
+    month = today.strftime("%Y-%m")
+    _, msum = api.call("GET", f"{bp}/attendance/summary?month={month}")
+    row = next(r for r in msum["rows"] if r["employeeId"] == emp["id"])
+    check("Attendance", "monthly summary counts", row["absent"] == 1 and row["halfDay"] == (1 if absent > 1 else 0))
+
+    _, sal = api.call("POST", f"{bp}/salaries/generate?month={month}")
+    rec = next(s for s in sal if s["record"]["employeeId"] == emp["id"])["record"]
+    days = calendar.monthrange(today.year, today.month)[1]
+    expected = round(30000 * (days - absent) / days, 2)
+    check("Salary", f"gross = 30000 x {days - absent}/{days} = {expected}", approx(rec["grossAmount"], expected),
+          f"got {rec['grossAmount']}")
+    _, rec = api.call("PUT", f"{bp}/salaries/{rec['id']}", {"advances": 1000, "deductions": 200, "notes": "test"})
+    check("Salary", "net = gross - 1000 - 200", approx(rec["netAmount"], expected - 1200))
+    _, rec = api.call("POST", f"{bp}/salaries/{rec['id']}/payments", {"amount": float(rec["netAmount"]), "mode": "BANK"})
+    check("Salary", "full payment -> PAID", rec["status"] == "PAID")
+    api.call("PUT", f"{bp}/employees/{emp['id']}", {"name": emp["name"], "monthlySalary": 30000, "active": False})
+
+    # ---------------- Reports ----------------
+    for path in ["gst-summary", "receivables", "payables", "stock-valuation", "monthly"]:
+        st, data = api.call("GET", f"{bp}/reports/{path}")
+        check("Reports", f"{path} responds", st == 200 and data is not None)
+    _, g = api.call("GET", f"{bp}/reports/gst-summary?from={T}&to={T}")
+    check("Reports", "GST output includes test CGST 171", float(g["output"]["cgst"]) >= 171)
+    check("Reports", "GST input includes test IGST 900", float(g["input"]["igst"]) >= 900)
+
+    # ---------------- Payment reminders ----------------
+    _, unpaid = api.call("GET", f"{bp}/reports/unpaid-invoices")
+    check("Reminders", "unpaid list includes the unpaid converted invoice",
+          any(u["id"] == inv1["id"] for u in unpaid))
+    check("Reminders", "paid invoice is not listed", all(u["id"] != inv2["id"] for u in unpaid))
+
+    # ---------------- Team & roles ----------------
+    _, me = api.call("GET", f"{bp}/members/me")
+    check("Team", "demo user is OWNER", me["role"] == "OWNER")
+    staff_email = f"staff{suffix}@test.local"
+    _, res = api.call("POST", f"{bp}/members/invite", {"email": staff_email, "role": "STAFF"})
+    check("Team", "invite unknown email -> INVITED", res["status"] == "INVITED")
+    owner_token = api.token
+    _, sauth = api.call("POST", "/auth/dev-login", {"email": staff_email, "name": "Test Staff"})
+    api.token = sauth["token"]
+    _, sbiz = api.call("GET", "/businesses")
+    check("Team", "invite accepted automatically on sign-in", any(b["id"] == biz["id"] for b in sbiz))
+    _, sme = api.call("GET", f"{bp}/members/me")
+    check("Roles", "staff role applied", sme["role"] == "STAFF")
+    st, _ = api.call("GET", f"{bp}/salaries?month={month}", expect_error=True)
+    check("Roles", "staff cannot view salaries (403)", st == 403, f"got {st}")
+    st, _ = api.call("POST", f"{bp}/invoices/{inv1['id']}/cancel", expect_error=True)
+    check("Roles", "staff cannot cancel invoices (403)", st == 403, f"got {st}")
+    st, _ = api.call("POST", f"{bp}/members/invite", {"email": f"x{suffix}@test.local", "role": "STAFF"}, expect_error=True)
+    check("Roles", "staff cannot invite members (403)", st == 403, f"got {st}")
+    _, emps = api.call("GET", f"{bp}/employees")
+    check("Roles", "staff sees employees without salary", all("monthlySalary" not in e for e in emps))
+    st, sq = api.call("POST", f"{bp}/quotations", {"customerId": c_local["id"], "items": [item(1)]})
+    check("Roles", "staff can create quotations", st == 200 and sq.get("id"))
+    api.token = owner_token
+    _, team = api.call("GET", f"{bp}/members")
+    sm = next(m for m in team["members"] if m["email"] == staff_email)
+    st, _ = api.call("DELETE", f"{bp}/members/{sm['id']}")
+    check("Team", "owner removes member (204)", st == 204, f"got {st}")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--base-url", default="http://localhost:8081")
+    ap.add_argument("--report", help="Write a Markdown test report to this file")
+    args = ap.parse_args()
+    suffix = time.strftime("%H%M%S")
+    started = dt.datetime.now()
+    try:
+        run(Api(args.base_url), suffix)
+    except AssertionError as e:
+        check("Runner", "unexpected API error", False, str(e))
+    except urllib.error.URLError as e:
+        check("Runner", "backend reachable", False, str(e.reason))
+
+    passed = sum(1 for r in RESULTS if r[2])
+    failed = len(RESULTS) - passed
+    print(f"\n{passed} passed, {failed} failed")
+    if args.report:
+        with open(args.report, "w", encoding="utf-8") as f:
+            f.write(f"# DigitalOffice API test report\n\nRun: {started:%Y-%m-%d %H:%M:%S} against {args.base_url}\n\n")
+            f.write(f"**{passed} passed, {failed} failed**\n\n| Module | Check | Result | Detail |\n|---|---|---|---|\n")
+            for m, n, ok, d in RESULTS:
+                f.write(f"| {m} | {n} | {'PASS' if ok else 'FAIL'} | {d} |\n")
+        print(f"Report written to {args.report}")
+    return 0 if failed == 0 else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

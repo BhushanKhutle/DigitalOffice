@@ -2,7 +2,7 @@
 """
 DigitalOffice.work - sample data loader (testing only).
 
-Adds 125 products (with opening stock) and 15 customers to a business through the
+Adds 125 products (with opening stock), 15 customers, 8 suppliers and 10 employees to a business through the
 public REST API, signing in with the dev/demo login. Uses only the Python standard
 library - no pip install needed.
 
@@ -99,6 +99,32 @@ CUSTOMERS = [
 ]
 
 FIRST = ["Rahul", "Priya", "Amit", "Sneha", "Vikram", "Anjali", "Suresh", "Kavita", "Rohan", "Meera"]
+
+SUPPLIERS = [
+    # name, state code, address
+    ("Havells Distributors Mumbai", "27", "Lamington Road, Mumbai 400007"),
+    ("Polycab Wires Agency", "24", "GIDC Estate, Vadodara 390010"),
+    ("Crompton Fans Depot", "27", "Bhiwandi Warehouse Zone, Thane 421302"),
+    ("Asian Paints Stockist", "27", "Kurla West, Mumbai 400070"),
+    ("Bosch Tools Wholesale", "29", "Peenya Industrial Area, Bengaluru 560058"),
+    ("Supreme Pipes Trading", "27", "MIDC Taloja, Navi Mumbai 410208"),
+    ("Classmate Stationery Supply", "36", "Begum Bazar, Hyderabad 500012"),
+    ("Delhi FMCG Wholesalers", "07", "Khari Baoli, Delhi 110006"),
+]
+
+EMPLOYEES = [
+    # code, name, designation, monthly salary
+    ("E001", "Ramesh Patil", "Store Manager", 32000),
+    ("E002", "Sunita Kamble", "Accountant", 28000),
+    ("E003", "Imran Shaikh", "Sales Executive", 18000),
+    ("E004", "Pooja Nair", "Sales Executive", 18000),
+    ("E005", "Ganesh More", "Electrician", 22000),
+    ("E006", "Arjun Yadav", "Delivery Staff", 15000),
+    ("E007", "Lakshmi Iyer", "Billing Clerk", 16000),
+    ("E008", "Sanjay Gupta", "Warehouse Helper", 13000),
+    ("E009", "Neha Joshi", "Customer Support", 17000),
+    ("E010", "Faizal Khan", "Plumber", 21000),
+]
 
 
 # ---------------------------------------------------------------------------
@@ -265,6 +291,43 @@ def main():
             print(f"  ...{i}/{len(products)}")
         time.sleep(0.05)
     print(f"Products: {added_p} added, {skipped_p} already existed, {failed_p} failed")
+
+    # 5) Suppliers (skip existing names) - needs backend with V3 (purchases module)
+    try:
+        existing_s = {s["supplier"]["name"].strip().lower() for s in api.call("GET", f"{bp}/suppliers")}
+        added_s = 0
+        for name, state, address in SUPPLIERS:
+            if name.lower() in existing_s:
+                continue
+            slug = "".join(ch for ch in name.lower() if ch.isalnum())[:14]
+            api.call("POST", f"{bp}/suppliers", {
+                "name": name, "gstin": make_gstin(rng, state), "stateCode": state, "address": address,
+                "phone": f"+91 9{rng.randint(100000000, 999999999)}", "email": f"orders@{slug}.example",
+            })
+            added_s += 1
+            time.sleep(0.05)
+        print(f"Suppliers: {added_s} added")
+    except RuntimeError as e:
+        print(f"Suppliers skipped ({e}). Is the backend updated to the version with Purchases?", file=sys.stderr)
+
+    # 6) Employees (skip existing names)
+    try:
+        existing_e = {e["name"].strip().lower() for e in api.call("GET", f"{bp}/employees")}
+        added_e = 0
+        for code, name, designation, salary in EMPLOYEES:
+            if name.lower() in existing_e:
+                continue
+            first = name.split()[0].lower()
+            api.call("POST", f"{bp}/employees", {
+                "employeeCode": code, "name": name, "designation": designation, "monthlySalary": salary,
+                "phone": f"+91 9{rng.randint(100000000, 999999999)}", "email": f"{first}@demotraders.example",
+                "joiningDate": f"20{rng.randint(19, 25)}-{rng.randint(1, 12):02d}-01", "active": True,
+            })
+            added_e += 1
+            time.sleep(0.05)
+        print(f"Employees: {added_e} added")
+    except RuntimeError as e:
+        print(f"Employees skipped ({e}). Is the backend updated to the version with HR?", file=sys.stderr)
 
     low = sum(1 for pv in api.call("GET", f"{bp}/products") if pv.get("lowStock"))
     print(f"Done. {low} products are currently at/below their low-stock level.")

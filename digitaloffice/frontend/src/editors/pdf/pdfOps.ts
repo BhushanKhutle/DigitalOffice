@@ -1,4 +1,4 @@
-import { degrees, PDFDocument } from 'pdf-lib';
+import { degrees, PDFDocument, rgb, StandardFonts, type PDFFont, type PDFPage } from 'pdf-lib';
 import * as pdfjs from 'pdfjs-dist';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 
@@ -12,12 +12,43 @@ export interface SourceFile {
   doc: PdfProxy; // pdf.js document, for rendering/search
 }
 
+/**
+ * Annotation stored in PDF user-space coordinates of the source page (independent of zoom and rotation).
+ * Annotations are "flattened" into the page content on download, so every PDF reader shows them.
+ */
+export type Annot =
+  | { id: string; kind: 'highlight' | 'box'; rect: [number, number, number, number] }
+  | { id: string; kind: 'text'; at: [number, number]; text: string; size: number; rot: number };
+
 /** One page in the working document: which source file/page it came from, plus extra rotation. */
 export interface PageRef {
   key: string;
   file: number;
   page: number; // 0-based index in the source file
   rotation: number; // additional clockwise rotation: 0/90/180/270
+  annots: Annot[];
+}
+
+const HIGHLIGHT = rgb(1, 0.92, 0.23);
+const BOX = rgb(0.86, 0.15, 0.15);
+const TEXT = rgb(0.1, 0.1, 0.55);
+
+/** Standard PDF fonts only cover Latin-1; replace anything else so export never fails. */
+const winAnsiSafe = (s: string) => s.replace(/[^\n\x20-\x7E\xA0-\xFF]/g, '?');
+
+function drawAnnots(page: PDFPage, annots: Annot[], font: PDFFont) {
+  for (const a of annots) {
+    if (a.kind === 'text') {
+      page.drawText(winAnsiSafe(a.text), {
+        x: a.at[0], y: a.at[1], size: a.size, font, color: TEXT, lineHeight: a.size * 1.2, rotate: degrees(a.rot),
+      });
+    } else {
+      const [x1, y1, x2, y2] = a.rect;
+      const box = { x: Math.min(x1, x2), y: Math.min(y1, y2), width: Math.abs(x2 - x1), height: Math.abs(y2 - y1) };
+      if (a.kind === 'highlight') page.drawRectangle({ ...box, color: HIGHLIGHT, opacity: 0.4 });
+      else page.drawRectangle({ ...box, borderColor: BOX, borderWidth: 1.5 });
+    }
+  }
 }
 
 let keySeq = 0;
@@ -34,6 +65,7 @@ export async function loadPdf(file: File): Promise<SourceFile> {
 export async function buildPdf(files: SourceFile[], pages: PageRef[]): Promise<Uint8Array> {
   const out = await PDFDocument.create();
   const cache = new Map<number, PDFDocument>();
+  let font: PDFFont | null = null;
   for (const p of pages) {
     let src = cache.get(p.file);
     if (!src) {
@@ -44,6 +76,10 @@ export async function buildPdf(files: SourceFile[], pages: PageRef[]): Promise<U
     const base = copied.getRotation().angle;
     copied.setRotation(degrees((((base + p.rotation) % 360) + 360) % 360));
     out.addPage(copied);
+    if (p.annots.length) {
+      font ??= await out.embedFont(StandardFonts.Helvetica);
+      drawAnnots(copied, p.annots, font);
+    }
   }
   return out.save();
 }

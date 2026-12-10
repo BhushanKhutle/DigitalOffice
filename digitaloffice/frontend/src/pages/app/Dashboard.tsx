@@ -56,9 +56,11 @@ export default function Dashboard() {
           <div className="grid grid-cols-2 gap-3">
             {[
               ['/app/invoices/new', 'New GST invoice'],
+              ['/app/quotations/new', 'New quotation'],
+              ['/app/purchases/new', 'Record purchase'],
               ['/app/finance', 'Record a sale / expense'],
-              ['/app/products', 'Add stock'],
-              ['/app/customers', 'Add customer'],
+              ['/app/attendance', "Mark today's attendance"],
+              ['/app/reports', 'GST & business reports'],
               ['/sheet', 'Open Sheet'],
               ['/writer', 'Open Writer'],
             ].map(([to, label]) => (

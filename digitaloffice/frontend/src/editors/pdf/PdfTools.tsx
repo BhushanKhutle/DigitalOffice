@@ -2,8 +2,17 @@ import { useState } from 'react';
 import { EditorShell } from '../../components/EditorShell';
 import { Button } from '../../components/ui';
 import { baseName, downloadBlob, pickFile } from '../../lib/files';
+import { AnnotationLayer, type Tool } from './AnnotationLayer';
 import { PdfCanvas } from './PdfCanvas';
-import { buildPdf, loadPdf, newKey, pageText, parseRanges, type PageRef, type SourceFile } from './pdfOps';
+import { buildPdf, loadPdf, newKey, pageText, parseRanges, type Annot, type PageRef, type SourceFile } from './pdfOps';
+
+const TOOLS: { id: Tool; label: string; title: string }[] = [
+  { id: 'none', label: 'View', title: 'View only (no annotation)' },
+  { id: 'highlight', label: 'Highlight', title: 'Drag to highlight an area' },
+  { id: 'box', label: 'Box', title: 'Drag to draw a red box' },
+  { id: 'text', label: 'Text', title: 'Click where the text should start' },
+  { id: 'erase', label: 'Eraser', title: 'Click an annotation to remove it' },
+];
 
 const PDF_MIME = 'application/pdf';
 const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
@@ -19,6 +28,12 @@ export default function PdfTools() {
   const [query, setQuery] = useState('');
   const [hits, setHits] = useState<number[] | null>(null);
   const [ranges, setRanges] = useState('');
+  const [tool, setTool] = useState<Tool>('none');
+  const [textSize, setTextSize] = useState(12);
+
+  const setAnnots = (key: string, annots: Annot[]) =>
+    setPages((ps) => ps.map((p) => (p.key === key ? { ...p, annots } : p)));
+  const totalAnnots = pages.reduce((a, p) => a + p.annots.length, 0);
 
   const addFiles = async (replace: boolean) => {
     const picked = await pickFile('application/pdf,.pdf', true);
@@ -28,7 +43,7 @@ export default function PdfTools() {
       const loaded = await Promise.all(picked.map(loadPdf));
       const base = replace ? 0 : files.length;
       const newPages: PageRef[] = loaded.flatMap((f, i) =>
-        Array.from({ length: f.doc.numPages }, (_, p) => ({ key: newKey(), file: base + i, page: p, rotation: 0 })),
+        Array.from({ length: f.doc.numPages }, (_, p) => ({ key: newKey(), file: base + i, page: p, rotation: 0, annots: [] })),
       );
       if (replace) {
         files.forEach((f) => f.doc.destroy());
@@ -153,6 +168,24 @@ export default function PdfTools() {
             </Button>
             <input className="h-8 w-32 rounded border border-slate-200 px-2" placeholder="e.g. 1-3, 4-6" value={ranges} onChange={(e) => setRanges(e.target.value)} />
             <Button variant="secondary" onClick={splitByRanges} disabled={!ranges.trim()}>Split</Button>
+            <span className="mx-2 h-6 w-px bg-slate-200" />
+            <span className="text-xs font-semibold uppercase text-slate-400">Annotate</span>
+            <div className="flex rounded-md border border-slate-200 p-0.5">
+              {TOOLS.map((t) => (
+                <button key={t.id} title={t.title} onClick={() => setTool(t.id)}
+                  className={`rounded px-2 py-1 text-xs font-medium ${tool === t.id ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>
+                  {t.label}
+                </button>
+              ))}
+            </div>
+            {tool === 'text' && (
+              <select className="h-8 rounded border border-slate-200 px-1 text-xs" value={textSize} onChange={(e) => setTextSize(Number(e.target.value))} aria-label="Text size">
+                {[8, 10, 12, 14, 18, 24].map((s) => <option key={s} value={s}>{s} pt</option>)}
+              </select>
+            )}
+            <Button variant="ghost" disabled={!cur?.annots.length} title="Remove the last annotation on this page"
+              onClick={() => cur && setAnnots(cur.key, cur.annots.slice(0, -1))}>Undo</Button>
+            {totalAnnots > 0 && <span className="text-xs text-slate-500">{totalAnnots} annotation(s), saved into the PDF on download</span>}
           </div>
         )
       }
@@ -192,7 +225,16 @@ export default function PdfTools() {
           </aside>
           <div className="flex-1 overflow-auto p-6">
             {cur && (
-              <PdfCanvas doc={files[cur.file].doc} page={cur.page} rotation={cur.rotation} scale={zoom * 1.3} className="mx-auto" />
+              <AnnotationLayer
+                doc={files[cur.file].doc}
+                page={cur.page}
+                rotation={cur.rotation}
+                scale={zoom * 1.3}
+                annots={cur.annots}
+                tool={tool}
+                textSize={textSize}
+                onChange={(a) => setAnnots(cur.key, a)}
+              />
             )}
           </div>
         </div>

@@ -1,19 +1,21 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { Pager, usePaged } from '../../components/Pager';
 import { Alert, Badge, Button, Card, Field, inputCls, PageHeader, Td, Th } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
 import { useBizPath, useBusiness } from '../../lib/business';
+import { exportSheets } from '../../lib/exporting';
 import { displayDate, inr, isoDate, num } from '../../lib/format';
 import { GST_RATES } from '../../lib/states';
-import type { Product, ProductView, StockMovement } from '../../lib/types';
+import type { Product, ProductCategory, ProductView, StockMovement } from '../../lib/types';
 
 interface ProductForm {
   name: string; sku: string; barcode: string; hsnSac: string; unit: string;
   salePrice: string; purchasePrice: string; taxRate: string; lowStockThreshold: string;
-  service: boolean; openingStock: string;
+  service: boolean; openingStock: string; categoryId: string;
 }
 const emptyProduct: ProductForm = {
   name: '', sku: '', barcode: '', hsnSac: '', unit: 'NOS', salePrice: '', purchasePrice: '',
-  taxRate: '18', lowStockThreshold: '0', service: false, openingStock: '',
+  taxRate: '18', lowStockThreshold: '0', service: false, openingStock: '', categoryId: '',
 };
 
 export default function Products() {
@@ -28,12 +30,31 @@ export default function Products() {
   const [history, setHistory] = useState<StockMovement[]>([]);
   const [move, setMove] = useState({ type: 'IN', quantity: '', note: '', movementDate: isoDate() });
   const [q, setQ] = useState('');
+  const [categories, setCategories] = useState<ProductCategory[]>([]);
+  const [catFilter, setCatFilter] = useState('');
+  const [lowOnly, setLowOnly] = useState(false);
 
   const load = () => api<ProductView[]>(biz('/products')).then(setList).catch((e) => setError(errorMessage(e)));
+  const loadCategories = () => api<ProductCategory[]>(biz('/product-categories')).then(setCategories).catch(() => undefined);
   useEffect(() => {
-    if (business) load();
+    if (!business) return;
+    load();
+    loadCategories();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [business?.id]);
+
+  const addCategory = async () => {
+    const name = prompt('New category name');
+    if (!name?.trim()) return;
+    try {
+      const c = await api<ProductCategory>(biz('/product-categories'), { method: 'POST', body: { name } });
+      await loadCategories();
+      setForm((f) => ({ ...f, categoryId: String(c.id) }));
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  };
+  const catName = (id?: number) => categories.find((c) => c.id === id)?.name ?? '';
 
   const loadHistory = (p: Product) => {
     setSelected(p);
@@ -52,6 +73,7 @@ export default function Products() {
       taxRate: Number(form.taxRate),
       lowStockThreshold: Number(form.lowStockThreshold || 0),
       openingStock: form.openingStock ? Number(form.openingStock) : null,
+      categoryId: form.categoryId ? Number(form.categoryId) : null,
     };
     try {
       if (editId) await api(biz(`/products/${editId}`), { method: 'PUT', body });
@@ -72,6 +94,7 @@ export default function Products() {
       name: p.name, sku: p.sku ?? '', barcode: p.barcode ?? '', hsnSac: p.hsnSac ?? '', unit: p.unit,
       salePrice: String(p.salePrice), purchasePrice: String(p.purchasePrice), taxRate: String(Number(p.taxRate)),
       lowStockThreshold: String(p.lowStockThreshold), service: p.service, openingStock: '',
+      categoryId: p.categoryId ? String(p.categoryId) : '',
     });
   };
 
@@ -92,14 +115,32 @@ export default function Products() {
     }
   };
 
-  const filtered = list.filter((p) => `${p.product.name} ${p.product.sku ?? ''} ${p.product.barcode ?? ''}`.toLowerCase().includes(q.toLowerCase()));
+  const filtered = list.filter((p) =>
+    `${p.product.name} ${p.product.sku ?? ''} ${p.product.barcode ?? ''}`.toLowerCase().includes(q.toLowerCase()) &&
+    (!catFilter || String(p.product.categoryId ?? '') === catFilter) &&
+    (!lowOnly || p.lowStock));
+  const paged = usePaged(filtered);
+
+  const exportXlsx = () => exportSheets(`products_${isoDate()}`, [{
+    name: 'Products',
+    rows: filtered.map(({ product: p, stock }) => ({
+      SKU: p.sku ?? '', Name: p.name, Category: catName(p.categoryId), Barcode: p.barcode ?? '', 'HSN/SAC': p.hsnSac ?? '',
+      Unit: p.unit, 'Sale price': Number(p.salePrice), 'Purchase price': Number(p.purchasePrice), 'GST %': Number(p.taxRate),
+      Stock: p.service ? '' : Number(stock), 'Low-stock level': Number(p.lowStockThreshold), Service: p.service ? 'Yes' : 'No',
+    })),
+  }]);
 
   return (
     <>
       <PageHeader
         title="Products & Stock"
         subtitle="Stock is kept as a ledger of movements - balances are always calculated, never typed in."
-        actions={<Button onClick={() => { setShowForm((s) => !s); setEditId(null); setForm(emptyProduct); }}>{showForm ? 'Close' : 'Add product'}</Button>}
+        actions={
+          <>
+            <Button variant="secondary" onClick={exportXlsx} disabled={!filtered.length}>Export Excel</Button>
+            <Button onClick={() => { setShowForm((s) => !s); setEditId(null); setForm(emptyProduct); }}>{showForm ? 'Close' : 'Add product'}</Button>
+          </>
+        }
       />
       {error && <Alert>{error}</Alert>}
 
@@ -108,6 +149,15 @@ export default function Products() {
           <Card title={editId ? 'Edit product' : 'New product'}>
             <div className="grid gap-4 md:grid-cols-4">
               <div className="md:col-span-2"><Field label="Name *"><input className={inputCls} value={form.name} onChange={set('name')} required /></Field></div>
+              <Field label="Category">
+                <div className="flex gap-1">
+                  <select className={inputCls} value={form.categoryId} onChange={set('categoryId')}>
+                    <option value="">None</option>
+                    {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                  </select>
+                  <Button variant="secondary" onClick={addCategory} title="Add category">+</Button>
+                </div>
+              </Field>
               <Field label="SKU"><input className={inputCls} value={form.sku} onChange={set('sku')} /></Field>
               <Field label="Barcode"><input className={inputCls} value={form.barcode} onChange={set('barcode')} /></Field>
               <Field label="HSN / SAC"><input className={inputCls} value={form.hsnSac} onChange={set('hsnSac')} inputMode="numeric" /></Field>
@@ -134,18 +184,25 @@ export default function Products() {
       )}
 
       <div className="grid gap-6 lg:grid-cols-5">
-        <Card className="lg:col-span-3" title={`${list.length} products`} actions={
-          <input className="rounded-md border border-slate-300 px-2 py-1 text-sm" placeholder="Search name / SKU / barcode" value={q} onChange={(e) => setQ(e.target.value)} />
+        <Card className="lg:col-span-3" title={`${filtered.length} of ${list.length} products`} actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <select className="rounded-md border border-slate-300 px-2 py-1 text-sm" value={catFilter} onChange={(e) => setCatFilter(e.target.value)} aria-label="Category filter">
+              <option value="">All categories</option>
+              {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+            <label className="flex items-center gap-1 text-sm"><input type="checkbox" checked={lowOnly} onChange={(e) => setLowOnly(e.target.checked)} /> Low stock</label>
+            <input className="rounded-md border border-slate-300 px-2 py-1 text-sm" placeholder="Search name / SKU / barcode" value={q} onChange={(e) => setQ(e.target.value)} />
+          </div>
         }>
           <div className="-m-5 overflow-x-auto">
             <table className="w-full">
               <thead><tr><Th>Product</Th><Th right>Price</Th><Th right>GST</Th><Th right>Stock</Th><Th /></tr></thead>
               <tbody>
-                {filtered.map(({ product: p, stock, lowStock }) => (
+                {paged.slice.map(({ product: p, stock, lowStock }) => (
                   <tr key={p.id} className={`cursor-pointer hover:bg-slate-50 ${selected?.id === p.id ? 'bg-indigo-50' : ''}`} onClick={() => loadHistory(p)}>
                     <Td>
                       <div className="font-medium">{p.name}</div>
-                      <div className="text-xs text-slate-400">{[p.sku, p.hsnSac && `HSN ${p.hsnSac}`].filter(Boolean).join(' · ')}</div>
+                      <div className="text-xs text-slate-400">{[p.sku, catName(p.categoryId), p.hsnSac && `HSN ${p.hsnSac}`].filter(Boolean).join(' · ')}</div>
                     </Td>
                     <Td right>{inr(p.salePrice)}</Td>
                     <Td right>{Number(p.taxRate)}%</Td>
@@ -160,9 +217,10 @@ export default function Products() {
                     </Td>
                   </tr>
                 ))}
-                {filtered.length === 0 && <tr><Td className="text-slate-400">No products yet.</Td></tr>}
+                {filtered.length === 0 && <tr><Td className="text-slate-400">No products found.</Td></tr>}
               </tbody>
             </table>
+            <Pager {...paged} />
           </div>
         </Card>
 

@@ -103,7 +103,7 @@ public class FinanceController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Transactional
     public void deleteSale(@PathVariable Long businessId, @PathVariable Long saleId) {
-        access.require(businessId);
+        access.requireManager(businessId);
         Sale s = sales.findByIdAndBusinessId(saleId, businessId).orElseThrow(() -> ApiException.notFound("Sale"));
         audit.log(businessId, CurrentUser.id(), "SALE", s.getId(), "DELETE",
                 Map.of("amount", s.getAmount(), "date", s.getSaleDate().toString()));
@@ -142,7 +142,7 @@ public class FinanceController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Transactional
     public void deleteExpense(@PathVariable Long businessId, @PathVariable Long expenseId) {
-        access.require(businessId);
+        access.requireManager(businessId);
         Expense e = expenses.findByIdAndBusinessId(expenseId, businessId)
                 .orElseThrow(() -> ApiException.notFound("Expense"));
         audit.log(businessId, CurrentUser.id(), "EXPENSE", e.getId(), "DELETE",

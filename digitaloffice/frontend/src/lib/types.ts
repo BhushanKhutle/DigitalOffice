@@ -44,6 +44,7 @@ export interface Product {
   lowStockThreshold: number;
   service: boolean;
   active: boolean;
+  categoryId?: number;
 }
 
 export interface ProductView {
@@ -151,6 +152,161 @@ export interface FinanceSummary {
   profit: number;
   expensesByCategory: Record<string, number>;
   daily: { date: string; sales: number; expenses: number; net: number }[];
+}
+
+export interface ProductCategory {
+  id: number;
+  name: string;
+}
+
+export type QuotationStatus = 'DRAFT' | 'SENT' | 'ACCEPTED' | 'REJECTED' | 'CONVERTED';
+
+export interface Quotation {
+  id: number;
+  quotationNumber: string;
+  quotationDate: string;
+  validUntil?: string;
+  placeOfSupplyStateCode: string;
+  supplyType: 'INTRA' | 'INTER';
+  customerId?: number;
+  customerName: string;
+  customerGstin?: string;
+  customerAddress?: string;
+  subtotal: number;
+  discountTotal: number;
+  taxableTotal: number;
+  cgstTotal: number;
+  sgstTotal: number;
+  igstTotal: number;
+  roundOff: number;
+  grandTotal: number;
+  status: QuotationStatus;
+  convertedInvoiceId?: number;
+  notes?: string;
+  items: InvoiceItem[];
+}
+
+export interface QuotationSummary {
+  id: number;
+  quotationNumber: string;
+  quotationDate: string;
+  validUntil?: string;
+  customerName: string;
+  grandTotal: number;
+  status: QuotationStatus;
+  convertedInvoiceId?: number;
+}
+
+export interface Supplier {
+  id: number;
+  name: string;
+  gstin?: string;
+  phone?: string;
+  email?: string;
+  address?: string;
+  stateCode?: string;
+}
+
+export interface SupplierView {
+  supplier: Supplier;
+  totalPurchases: number;
+  outstanding: number;
+}
+
+export interface PurchaseItem {
+  id: number;
+  productId?: number;
+  description: string;
+  hsnSac?: string;
+  quantity: number;
+  unit?: string;
+  unitPrice: number;
+  taxRate: number;
+  taxableValue: number;
+  taxAmount: number;
+  lineTotal: number;
+}
+
+export interface Purchase {
+  id: number;
+  supplierId: number;
+  supplierInvoiceNumber?: string;
+  purchaseDate: string;
+  taxableTotal: number;
+  cgstTotal: number;
+  sgstTotal: number;
+  igstTotal: number;
+  taxTotal: number;
+  grandTotal: number;
+  amountPaid: number;
+  paymentStatus: string;
+  status: 'RECORDED' | 'CANCELLED';
+  notes?: string;
+  items: PurchaseItem[];
+}
+
+export interface PurchaseSummary {
+  id: number;
+  supplierId: number;
+  supplierName: string;
+  supplierInvoiceNumber?: string;
+  purchaseDate: string;
+  taxableTotal: number;
+  taxTotal: number;
+  grandTotal: number;
+  amountPaid: number;
+  paymentStatus: string;
+  status: string;
+}
+
+export interface Employee {
+  id: number;
+  employeeCode?: string;
+  name: string;
+  phone?: string;
+  email?: string;
+  designation?: string;
+  joiningDate?: string;
+  monthlySalary: number;
+  active: boolean;
+}
+
+export type AttendanceStatus = 'PRESENT' | 'ABSENT' | 'LEAVE' | 'HALF_DAY';
+
+export interface MonthlyAttendanceRow {
+  employeeId: number;
+  employeeCode?: string;
+  name: string;
+  present: number;
+  absent: number;
+  leave: number;
+  halfDay: number;
+  unmarked: number;
+  days: Record<string, AttendanceStatus>;
+}
+
+export interface SalaryRecord {
+  id: number;
+  employeeId: number;
+  salaryMonth: string;
+  baseSalary: number;
+  daysInMonth: number;
+  absentDays: number;
+  payableDays: number;
+  grossAmount: number;
+  advances: number;
+  deductions: number;
+  netAmount: number;
+  amountPaid: number;
+  status: 'UNPAID' | 'PARTIAL' | 'PAID';
+  notes?: string;
+}
+
+export interface SalaryView {
+  record: SalaryRecord;
+  employeeName: string;
+  employeeCode?: string;
+  designation?: string;
 }
 
 export interface Plan {

@@ -8,7 +8,7 @@ import { displayDate, firstOfMonth, inr, isoDate } from '../../lib/format';
 import { PAYMENT_MODES, type Expense, type FinanceSummary, type Sale } from '../../lib/types';
 
 export default function Finance() {
-  const { business } = useBusiness();
+  const { business, isManager } = useBusiness();
   const biz = useBizPath();
   const [from, setFrom] = useState(firstOfMonth());
   const [to, setTo] = useState(isoDate());
@@ -150,7 +150,7 @@ export default function Finance() {
             </form>
             <EntryTable
               rows={sales.map((s) => ({ id: s.id, date: s.saleDate, amount: s.amount, mode: s.paymentMode, text: s.description }))}
-              onDelete={(id) => remove('sales', id)}
+              onDelete={!isManager ? undefined : (id) => remove('sales', id)}
             />
           </Card>
 
@@ -172,7 +172,7 @@ export default function Finance() {
             </form>
             <EntryTable
               rows={expenses.map((x) => ({ id: x.id, date: x.expenseDate, amount: x.amount, mode: x.paymentMode, text: [x.category, x.description].filter(Boolean).join(' - ') }))}
-              onDelete={(id) => remove('expenses', id)}
+              onDelete={!isManager ? undefined : (id) => remove('expenses', id)}
             />
           </Card>
         </div>
@@ -193,7 +193,7 @@ export default function Finance() {
 
 function EntryTable({ rows, onDelete }: {
   rows: { id: number; date: string; amount: number; mode: string; text?: string }[];
-  onDelete: (id: number) => void;
+  onDelete?: (id: number) => void;
 }) {
   return (
     <div className="-mx-5 max-h-96 overflow-y-auto">
@@ -206,7 +206,7 @@ function EntryTable({ rows, onDelete }: {
               <Td>{r.text}</Td>
               <Td>{r.mode}</Td>
               <Td right>{inr(r.amount)}</Td>
-              <Td right><button className="no-print text-xs text-rose-500 hover:underline" onClick={() => onDelete(r.id)}>Delete</button></Td>
+              <Td right>{onDelete && <button className="no-print text-xs text-rose-500 hover:underline" onClick={() => onDelete(r.id)}>Delete</button>}</Td>
             </tr>
           ))}
           {rows.length === 0 && <tr><Td className="text-slate-400">No entries in this period.</Td></tr>}
