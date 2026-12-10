@@ -1,10 +1,14 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { EditorShell } from '../../components/EditorShell';
+import { Menu } from '../../components/Menu';
+import { SaveDialog } from '../../components/SaveDialog';
 import { Button } from '../../components/ui';
 import { baseName, downloadBlob, pickFile } from '../../lib/files';
+import { fileStore, parseFileParam, type FileMeta } from '../../lib/fileStore';
 import { AnnotationLayer, type Tool } from './AnnotationLayer';
 import { PdfCanvas } from './PdfCanvas';
-import { buildPdf, loadPdf, newKey, pageText, parseRanges, type Annot, type PageRef, type SourceFile } from './pdfOps';
+import { buildPdf, loadPdf, loadPdfBytes, newKey, pageText, parseRanges, type Annot, type PageRef, type SourceFile } from './pdfOps';
 
 const TOOLS: { id: Tool; label: string; title: string }[] = [
   { id: 'none', label: 'View', title: 'View only (no annotation)' },
@@ -31,9 +35,63 @@ export default function PdfTools() {
   const [tool, setTool] = useState<Tool>('none');
   const [textSize, setTextSize] = useState(12);
 
+  const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const [file, setFile] = useState<FileMeta | null>(null);
+  const [dialog, setDialog] = useState<'save' | 'saveAs' | null>(null);
+
   const setAnnots = (key: string, annots: Annot[]) =>
     setPages((ps) => ps.map((p) => (p.key === key ? { ...p, annots } : p)));
   const totalAnnots = pages.reduce((a, p) => a + p.annots.length, 0);
+
+  const loadInto = (loaded: SourceFile[], replace: boolean) => {
+    const base = replace ? 0 : files.length;
+    const newPages: PageRef[] = loaded.flatMap((f, i) =>
+      Array.from({ length: f.doc.numPages }, (_, p) => ({ key: newKey(), file: base + i, page: p, rotation: 0, annots: [] })),
+    );
+    if (replace) {
+      files.forEach((f) => f.doc.destroy());
+      setFiles(loaded);
+      setPages(newPages);
+      setCurrent(0);
+      setChecked(new Set());
+    } else {
+      setFiles((fs) => [...fs, ...loaded]);
+      setPages((ps) => [...ps, ...newPages]);
+    }
+    setHits(null);
+  };
+
+  // ?file=place:id opens a PDF saved in My Files
+  const fileParam = params.get('file');
+  useEffect(() => {
+    const ref = parseFileParam(fileParam);
+    if (!ref || (file && file.id === ref.id && file.place === ref.place)) return;
+    let cancelled = false;
+    setBusy('Opening...');
+    fileStore.open(ref.place, ref.id)
+      .then(async (f) => {
+        if (f.meta.type !== 'PDF' || !f.bytes) throw new Error('This file is not a PDF');
+        const src = await loadPdfBytes(`${f.meta.title}.pdf`, f.bytes);
+        if (cancelled) return;
+        loadInto([src], true);
+        setFile(f.meta);
+        setFileName(f.meta.title);
+      })
+      .catch((e) => !cancelled && alert(`Could not open file: ${(e as Error).message}`))
+      .finally(() => !cancelled && setBusy(''));
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fileParam]);
+
+  const onSaved = (m: FileMeta) => {
+    setFile(m);
+    setFileName(m.title);
+    setParams({ file: `${m.place}:${m.id}` }, { replace: true });
+    setBusy('');
+  };
 
   const addFiles = async (replace: boolean) => {
     const picked = await pickFile('application/pdf,.pdf', true);
@@ -41,22 +99,12 @@ export default function PdfTools() {
     setBusy('Opening...');
     try {
       const loaded = await Promise.all(picked.map(loadPdf));
-      const base = replace ? 0 : files.length;
-      const newPages: PageRef[] = loaded.flatMap((f, i) =>
-        Array.from({ length: f.doc.numPages }, (_, p) => ({ key: newKey(), file: base + i, page: p, rotation: 0, annots: [] })),
-      );
       if (replace) {
-        files.forEach((f) => f.doc.destroy());
-        setFiles(loaded);
-        setPages(newPages);
-        setCurrent(0);
-        setChecked(new Set());
+        setFile(null);
+        setParams({});
         setFileName(baseName(picked[0].name));
-      } else {
-        setFiles((fs) => [...fs, ...loaded]);
-        setPages((ps) => [...ps, ...newPages]);
       }
-      setHits(null);
+      loadInto(loaded, replace);
     } catch (e) {
       alert(`Could not open PDF: ${(e as Error).message}`);
     } finally {
@@ -133,17 +181,45 @@ export default function PdfTools() {
 
   const cur = pages[current];
 
+  const saveDialog = (
+    <SaveDialog
+      key={dialog ?? 'closed'}
+      open={dialog !== null}
+      saveAs={dialog === 'saveAs'}
+      onClose={() => setDialog(null)}
+      type="PDF"
+      defaultTitle={fileName}
+      current={file}
+      getData={async () => {
+        setBusy('Building PDF...');
+        try {
+          return await buildPdf(files, pages); // includes rotation, order, deletions, merges and annotations
+        } finally {
+          setBusy('');
+        }
+      }}
+      onSaved={onSaved}
+    />
+  );
+
   return (
     <EditorShell
       product="PDF"
       color="bg-rose-600"
       fileName={fileName}
       onFileNameChange={setFileName}
-      status={busy || (pages.length ? `${pages.length} pages` : '')}
+      status={busy || (pages.length ? `${pages.length} pages${file ? ` · saved in ${file.place === 'cloud' ? 'My Cloud' : 'this browser'}` : ''}` : '')}
       actions={
         <>
-          <Button variant="secondary" onClick={() => addFiles(true)}>Open PDF</Button>
-          <Button variant="secondary" onClick={() => addFiles(false)} disabled={!files.length}>Add PDF (merge)</Button>
+          <Menu label="File" items={[
+            { label: 'Open PDF from computer...', onClick: () => addFiles(true) },
+            { label: 'Open from My Files', onClick: () => navigate('/files') },
+            { label: 'Add PDF (merge)...', onClick: () => addFiles(false), disabled: !files.length },
+            { label: 'Save', hint: 'with all edits', onClick: () => setDialog('save'), disabled: !pages.length, divider: true },
+            { label: 'Save a copy...', onClick: () => setDialog('saveAs'), disabled: !pages.length },
+          ]} />
+          {pages.length === 0 && <Button variant="secondary" onClick={() => addFiles(true)}>Open PDF</Button>}
+          <Button variant="secondary" onClick={() => setDialog('save')} disabled={!pages.length || !!busy}>Save</Button>
           <Button onClick={() => save(pages, `${fileName}.pdf`)} disabled={!pages.length || !!busy}>Download PDF</Button>
         </>
       }
@@ -185,7 +261,7 @@ export default function PdfTools() {
             )}
             <Button variant="ghost" disabled={!cur?.annots.length} title="Remove the last annotation on this page"
               onClick={() => cur && setAnnots(cur.key, cur.annots.slice(0, -1))}>Undo</Button>
-            {totalAnnots > 0 && <span className="text-xs text-slate-500">{totalAnnots} annotation(s), saved into the PDF on download</span>}
+            {totalAnnots > 0 && <span className="text-xs text-slate-500">{totalAnnots} annotation(s), included when you Save or Download</span>}
           </div>
         )
       }
@@ -195,7 +271,10 @@ export default function PdfTools() {
           <div className="text-center">
             <p className="text-lg font-medium text-slate-700">Open a PDF to view and edit pages</p>
             <p className="mt-1 text-sm text-slate-500">Rotate, delete, reorder, merge and split - entirely in your browser.</p>
-            <Button className="mt-4" onClick={() => addFiles(true)}>Choose PDF file(s)</Button>
+            <div className="mt-4 flex justify-center gap-2">
+              <Button onClick={() => addFiles(true)}>Choose PDF file(s)</Button>
+              <Button variant="secondary" onClick={() => navigate('/files')}>Open from My Files</Button>
+            </div>
           </div>
         </div>
       ) : (
@@ -239,6 +318,7 @@ export default function PdfTools() {
           </div>
         </div>
       )}
+      {saveDialog}
     </EditorShell>
   );
 }

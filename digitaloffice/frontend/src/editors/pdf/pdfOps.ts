@@ -55,10 +55,13 @@ let keySeq = 0;
 export const newKey = () => `p${++keySeq}`;
 
 export async function loadPdf(file: File): Promise<SourceFile> {
-  const bytes = new Uint8Array(await file.arrayBuffer());
+  return loadPdfBytes(file.name, new Uint8Array(await file.arrayBuffer()));
+}
+
+export async function loadPdfBytes(name: string, bytes: Uint8Array): Promise<SourceFile> {
   // pdf.js transfers (detaches) the buffer it is given, so pass a copy.
   const doc = await pdfjs.getDocument({ data: bytes.slice() }).promise;
-  return { name: file.name, bytes, doc };
+  return { name, bytes, doc };
 }
 
 /** Builds a new PDF from the given page list (handles reorder, rotate, delete, merge, split). */

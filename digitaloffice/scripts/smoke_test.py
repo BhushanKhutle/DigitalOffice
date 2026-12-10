@@ -20,6 +20,7 @@ import json
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 RESULTS = []  # (module, check, ok, detail)
@@ -51,6 +52,22 @@ class Api:
             if expect_error:
                 return e.code, payload
             raise AssertionError(f"{method} {path} -> HTTP {e.code}: {raw[:300]}") from None
+
+
+    def raw(self, method, path, body=None, expect_error=False):
+        """Binary request (My Files). Returns (status, bytes)."""
+        headers = {"Authorization": f"Bearer {self.token}"}
+        if body is not None:
+            headers["Content-Type"] = "application/octet-stream"
+        req = urllib.request.Request(self.base + path, data=body, method=method, headers=headers)
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                return r.status, r.read()
+        except urllib.error.HTTPError as e:
+            data = e.read()
+            if expect_error:
+                return e.code, data
+            raise AssertionError(f"{method} {path} -> HTTP {e.code}: {data[:300]!r}") from None
 
 
 def check(module, name, cond, detail=""):
@@ -260,6 +277,48 @@ def run(api, suffix):
     sm = next(m for m in team["members"] if m["email"] == staff_email)
     st, _ = api.call("DELETE", f"{bp}/members/{sm['id']}")
     check("Team", "owner removes member (204)", st == 204, f"got {st}")
+
+    # ---------------- My Files (cloud documents) ----------------
+    sheet = json.dumps({"id": "wb", "name": "t", "sheetOrder": ["s1"],
+                        "sheets": {"s1": {"id": "s1", "name": "Sheet1", "cellData": {"0": {"0": {"v": "hello"}}}}}}).encode()
+    q = urllib.parse.quote(f"Test sheet {suffix}")
+    st, body = api.raw("POST", f"/documents?title={q}&type=SHEET", sheet)
+    doc = json.loads(body)
+    check("Files", "save spreadsheet to cloud", st == 200 and doc["version"] == 1 and doc["docType"] == "SHEET")
+    st, body = api.raw("GET", f"/documents/{doc['id']}/content")
+    check("Files", "content round-trips unchanged", body == sheet)
+    st, body = api.raw("PUT", f"/documents/{doc['id']}/content", sheet.replace(b"hello", b"world"))
+    check("Files", "save again creates version 2", json.loads(body)["version"] == 2)
+    _, vers = api.call("GET", f"/documents/{doc['id']}/versions")
+    check("Files", "version history has 2 entries", len(vers) == 2)
+    _, v1 = api.raw("GET", f"/documents/{doc['id']}/versions/1/content")
+    check("Files", "old version still downloadable", b"hello" in v1)
+    _, ren = api.call("PATCH", f"/documents/{doc['id']}", {"title": f"Renamed {suffix}"})
+    check("Files", "rename", ren["title"] == f"Renamed {suffix}")
+    pdf = b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF"
+    st, body = api.raw("POST", f"/documents?title=p{suffix}&type=PDF", pdf)
+    pdoc = json.loads(body)
+    check("Files", "save PDF", st == 200 and pdoc["docType"] == "PDF")
+    st, _ = api.raw("POST", f"/documents?title=bad&type=PDF", b"not a pdf", expect_error=True)
+    check("Validation", "fake PDF rejected (400)", st == 400, f"got {st}")
+    st, _ = api.raw("POST", f"/documents?title=bad&type=SHEET", b"{broken json", expect_error=True)
+    check("Validation", "invalid sheet content rejected (400)", st == 400, f"got {st}")
+    _, listing = api.call("GET", "/documents")
+    check("Files", "listing shows files and usage",
+          any(f["id"] == doc["id"] for f in listing["files"]) and listing["usedBytes"] > 0)
+    # another user must not see or read this file
+    owner_token = api.token
+    _, other = api.call("POST", "/auth/dev-login", {"email": f"other{suffix}@test.local", "name": "Other"})
+    api.token = other["token"]
+    st, _ = api.raw("GET", f"/documents/{doc['id']}/content", expect_error=True)
+    check("Security", "other user cannot read my file (404)", st == 404, f"got {st}")
+    _, olist = api.call("GET", "/documents")
+    check("Security", "other user's list excludes my file", all(f["id"] != doc["id"] for f in olist["files"]))
+    api.token = owner_token
+    st, _ = api.call("DELETE", f"/documents/{doc['id']}")
+    api.call("DELETE", f"/documents/{pdoc['id']}")
+    st2, _ = api.raw("GET", f"/documents/{doc['id']}/content", expect_error=True)
+    check("Files", "delete removes the file", st == 204 and st2 == 404, f"delete {st}, get {st2}")
 
 
 def main():

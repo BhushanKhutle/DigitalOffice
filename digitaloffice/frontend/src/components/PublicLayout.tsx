@@ -6,6 +6,7 @@ const nav = [
   { to: '/sheet', label: 'Sheet' },
   { to: '/writer', label: 'Writer' },
   { to: '/pdf', label: 'PDF' },
+  { to: '/files', label: 'My Files' },
   { to: '/pricing', label: 'Pricing' },
 ];
 

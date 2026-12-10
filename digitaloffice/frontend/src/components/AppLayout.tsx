@@ -12,6 +12,7 @@ const sections = [
   {
     title: 'Office',
     items: [
+      { to: '/app/files', label: 'My Files' },
       { to: '/sheet', label: 'Sheet' },
       { to: '/writer', label: 'Writer' },
       { to: '/pdf', label: 'PDF' },

@@ -1,15 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { createUniver, defaultTheme, LocaleType, merge } from '@univerjs/presets';
 import { UniverSheetsCorePreset } from '@univerjs/presets/preset-sheets-core';
 import sheetsCoreEnUS from '@univerjs/presets/preset-sheets-core/locales/en-US';
 import '@univerjs/presets/lib/styles/preset-sheets-core.css';
 import { EditorShell } from '../../components/EditorShell';
+import { Menu } from '../../components/Menu';
+import { SaveDialog } from '../../components/SaveDialog';
 import { Button } from '../../components/ui';
 import { baseName, downloadBlob, drafts, pickFile } from '../../lib/files';
+import { fileStore, parseFileParam, type FileMeta } from '../../lib/fileStore';
 import { csvToWorkbook, sheetToCsv, workbookToXlsx, xlsxToWorkbook, type WorkbookSnapshot } from './xlsxConvert';
 
 const DRAFT_KEY = 'sheet';
 const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+const BOM = String.fromCharCode(0xfeff);
 
 // Univer's facade types change between minor versions; we use a narrow structural view.
 type FWorkbook = {
@@ -22,13 +27,21 @@ type UniverInstance = {
   api: { getActiveWorkbook: () => FWorkbook | null; createUniverSheet: (d: object) => unknown };
 };
 
+interface SheetDraft { snap: WorkbookSnapshot; file: FileMeta | null }
+
 export default function SheetEditor() {
   const hostRef = useRef<HTMLDivElement>(null);
   const instRef = useRef<UniverInstance | null>(null);
+  const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
   const [fileName, setFileName] = useState('Untitled spreadsheet');
   const [status, setStatus] = useState('');
+  const [file, setFile] = useState<FileMeta | null>(null);
+  const [dialog, setDialog] = useState<'save' | 'saveAs' | null>(null);
   const nameRef = useRef(fileName);
+  const fileRef = useRef(file);
   nameRef.current = fileName;
+  fileRef.current = file;
 
   const snapshot = useCallback((): WorkbookSnapshot | null => {
     const wb = instRef.current?.api.getActiveWorkbook();
@@ -56,58 +69,107 @@ export default function SheetEditor() {
     instRef.current = { univer, api };
   }, []);
 
-  // Initial mount + draft recovery
+  const fileParam = params.get('file');
+  const isNew = params.get('new') === '1';
+
+  // Initial mount: ?file=place:id opens a saved file, ?new=1 starts blank, otherwise recover the draft.
   useEffect(() => {
     let cancelled = false;
-    drafts.load<WorkbookSnapshot>(DRAFT_KEY).then((d) => {
+    const ref = parseFileParam(fileParam);
+    // After Save we put ?file= in the URL; that file is already open, so don't reload it.
+    const cur = fileRef.current;
+    if (ref && cur && cur.id === ref.id && cur.place === ref.place && instRef.current) return;
+    const start = async () => {
+      if (ref) {
+        try {
+          const f = await fileStore.open(ref.place, ref.id);
+          if (cancelled) return;
+          if (f.meta.type !== 'SHEET') throw new Error('This file is not a spreadsheet');
+          setFile(f.meta);
+          setFileName(f.meta.title);
+          mount(f.data as WorkbookSnapshot);
+          setStatus(`Opened from ${f.meta.place === 'cloud' ? 'My Cloud' : 'this browser'}`);
+          return;
+        } catch (e) {
+          if (!cancelled) setStatus(`Could not open file: ${(e as Error).message}`);
+        }
+      }
+      if (isNew) {
+        await drafts.clear(DRAFT_KEY);
+        if (!cancelled) mount();
+        return;
+      }
+      const d = await drafts.load<SheetDraft>(DRAFT_KEY).catch(() => undefined);
       if (cancelled) return;
-      if (d?.data) {
+      if (d?.data?.snap) {
         setFileName(d.name);
-        mount(d.data);
-        setStatus(`Recovered draft from ${new Date(d.savedAt).toLocaleString()}`);
+        setFile(d.data.file ?? null);
+        mount(d.data.snap);
+        setStatus(`Recovered unsaved work from ${new Date(d.savedAt).toLocaleString()}`);
       } else {
         mount();
       }
-    }).catch(() => !cancelled && mount());
+    };
+    start();
     return () => {
       cancelled = true;
-      instRef.current?.univer.dispose();
-      instRef.current = null;
     };
-  }, [mount]);
+  }, [mount, fileParam, isNew]);
 
-  // Autosave draft to IndexedDB (local only)
+  // Dispose the spreadsheet engine only when leaving the page (mount() replaces it when loading another file).
+  useEffect(() => () => {
+    instRef.current?.univer.dispose();
+    instRef.current = null;
+  }, []);
+
+  // Autosave a recovery draft to IndexedDB (local only)
   useEffect(() => {
     const t = setInterval(() => {
       const snap = snapshot();
       if (snap) {
-        drafts.save(DRAFT_KEY, nameRef.current, snap)
-          .then(() => setStatus(`Draft saved locally ${new Date().toLocaleTimeString()}`))
+        drafts.save<SheetDraft>(DRAFT_KEY, nameRef.current, { snap, file: fileRef.current })
+          .then(() => setStatus((s) => (s.startsWith('Saved') ? s : `Draft kept in this browser ${new Date().toLocaleTimeString()}`)))
           .catch(() => undefined);
       }
     }, 10000);
     return () => clearInterval(t);
   }, [snapshot]);
 
+  // Ctrl+S / Cmd+S
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        setDialog('save');
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
   const newSheet = async () => {
     if (!confirm('Start a new blank spreadsheet? Unsaved changes will be lost.')) return;
     await drafts.clear(DRAFT_KEY);
+    setFile(null);
     setFileName('Untitled spreadsheet');
+    setParams({});
     mount();
     setStatus('');
   };
 
-  const open = async () => {
-    const [file] = await pickFile('.xlsx,.xls,.ods,.csv');
-    if (!file) return;
+  const openFromComputer = async () => {
+    const [f] = await pickFile('.xlsx,.xls,.ods,.csv');
+    if (!f) return;
     try {
-      const name = baseName(file.name);
-      const data = file.name.toLowerCase().endsWith('.csv')
-        ? csvToWorkbook(await file.text(), name, LocaleType.EN_US)
-        : xlsxToWorkbook(await file.arrayBuffer(), name, LocaleType.EN_US);
+      const name = baseName(f.name);
+      const data = f.name.toLowerCase().endsWith('.csv')
+        ? csvToWorkbook(await f.text(), name, LocaleType.EN_US)
+        : xlsxToWorkbook(await f.arrayBuffer(), name, LocaleType.EN_US);
+      setFile(null);
       setFileName(name);
+      setParams({});
       mount(data);
-      setStatus(`Opened ${file.name}`);
+      setStatus(`Opened ${f.name}. Click Save to keep it in My Files.`);
     } catch (e) {
       alert(`Could not open this file: ${(e as Error).message}`);
     }
@@ -126,7 +188,14 @@ export default function SheetEditor() {
     const activeId = wb.getActiveSheet?.()?.getSheetId() ?? snap.sheetOrder[0];
     const sheet = snap.sheets[activeId];
     if (!sheet) return;
-    downloadBlob(new Blob(['﻿' + sheetToCsv(sheet)], { type: 'text/csv;charset=utf-8' }), `${fileName || 'sheet'}-${sheet.name}.csv`);
+    downloadBlob(new Blob([BOM + sheetToCsv(sheet)], { type: 'text/csv;charset=utf-8' }), `${fileName || 'sheet'}-${sheet.name}.csv`);
+  };
+
+  const onSaved = (m: FileMeta) => {
+    setFile(m);
+    setFileName(m.title);
+    setParams({ file: `${m.place}:${m.id}` }, { replace: true });
+    setStatus(`Saved to ${m.place === 'cloud' ? 'My Cloud' : 'this browser'} at ${new Date().toLocaleTimeString()}`);
   };
 
   return (
@@ -138,14 +207,37 @@ export default function SheetEditor() {
       status={status}
       actions={
         <>
-          <Button variant="ghost" onClick={newSheet}>New</Button>
-          <Button variant="secondary" onClick={open}>Open</Button>
-          <Button variant="secondary" onClick={exportCsv}>CSV</Button>
-          <Button onClick={exportXlsx}>Download .xlsx</Button>
+          <Menu label="File" items={[
+            { label: 'New spreadsheet', onClick: newSheet },
+            { label: 'Open from computer...', hint: '.xlsx .csv', onClick: openFromComputer },
+            { label: 'Open from My Files', onClick: () => navigate('/files') },
+            { label: 'Save', hint: 'Ctrl+S', onClick: () => setDialog('save'), divider: true },
+            { label: 'Save a copy...', onClick: () => setDialog('saveAs') },
+          ]} />
+          <Button variant="secondary" onClick={() => setDialog('save')}>Save</Button>
+          <Menu primary label="Download" items={[
+            { label: 'Excel workbook (.xlsx)', onClick: exportXlsx },
+            { label: 'CSV (current sheet)', onClick: exportCsv },
+          ]} />
         </>
       }
     >
       <div ref={hostRef} className="h-full bg-white" />
+      <SaveDialog
+        key={dialog ?? 'closed'}
+        open={dialog !== null}
+        saveAs={dialog === 'saveAs'}
+        onClose={() => setDialog(null)}
+        type="SHEET"
+        defaultTitle={fileName}
+        current={file}
+        getData={() => {
+          const s = snapshot();
+          if (!s) throw new Error('Spreadsheet is not ready yet');
+          return s;
+        }}
+        onSaved={onSaved}
+      />
     </EditorShell>
   );
 }

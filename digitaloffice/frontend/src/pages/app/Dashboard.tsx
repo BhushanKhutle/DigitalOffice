@@ -4,6 +4,7 @@ import { Card, PageHeader } from '../../components/ui';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { useBizPath, useBusiness } from '../../lib/business';
+import { recentFiles, openLink } from '../../lib/fileStore';
 import { firstOfMonth, inr, isoDate } from '../../lib/format';
 import type { FinanceSummary, InvoiceSummary, ProductView } from '../../lib/types';
 
@@ -14,6 +15,7 @@ export default function Dashboard() {
   const [invoices, setInvoices] = useState<InvoiceSummary[]>([]);
   const [products, setProducts] = useState<ProductView[]>([]);
   const [summary, setSummary] = useState<FinanceSummary | null>(null);
+  const recent = recentFiles();
 
   useEffect(() => {
     if (!business) return;
@@ -51,7 +53,7 @@ export default function Dashboard() {
         ))}
       </div>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-2">
+      <div className="mt-6 grid gap-6 lg:grid-cols-3">
         <Card title="Quick actions">
           <div className="grid grid-cols-2 gap-3">
             {[
@@ -69,6 +71,22 @@ export default function Dashboard() {
               </Link>
             ))}
           </div>
+        </Card>
+        <Card title="Recent files" actions={<Link to="/app/files" className="text-xs text-indigo-600">My Files</Link>}>
+          {recent.length === 0 ? (
+            <p className="text-sm text-slate-500">Files you save or open from Sheet, Writer and PDF appear here.</p>
+          ) : (
+            <ul className="divide-y divide-slate-100 text-sm">
+              {recent.slice(0, 6).map((r) => (
+                <li key={`${r.place}:${r.id}`} className="flex items-center justify-between py-2">
+                  <Link to={openLink(r)} className="truncate text-indigo-700 hover:underline">{r.title}</Link>
+                  <span className="ml-2 shrink-0 text-xs text-slate-400">
+                    {r.type === 'SHEET' ? 'Sheet' : r.type === 'WRITER' ? 'Writer' : 'PDF'} · {r.place === 'cloud' ? 'Cloud' : 'Browser'}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
         </Card>
         <Card title="Low-stock alerts" actions={<Link to="/app/products" className="text-xs text-indigo-600">View all</Link>}>
           {lowStock.length === 0 ? (
