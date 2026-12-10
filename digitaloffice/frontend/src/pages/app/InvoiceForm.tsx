@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Alert, Button, Card, Field, inputCls, PageHeader } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
 import { useBizPath, useBusiness } from '../../lib/business';
-import { inr, isoDate } from '../../lib/format';
+import { inr, isoDate, num } from '../../lib/format';
 import { calcLine, calcTotals } from '../../lib/gst';
 import { GST_RATES, STATES } from '../../lib/states';
 import type { Customer, Invoice, ProductView } from '../../lib/types';
@@ -78,6 +78,18 @@ export default function InvoiceForm() {
   const totals = calcTotals(calcs);
 
   const updateLine = (idx: number, patch: Partial<Line>) => setLines((ls) => ls.map((l, i) => (i === idx ? { ...l, ...patch } : l)));
+
+  // Live stock: current balance per product, and how much each product's lines on this invoice use up.
+  const productById = useMemo(() => new Map(products.map((p) => [p.product.id, p])), [products]);
+  const usedOnInvoice = useMemo(() => {
+    const m = new Map<number, number>();
+    for (const l of lines) if (l.productId) m.set(l.productId, (m.get(l.productId) ?? 0) + (Number(l.quantity) || 0));
+    return m;
+  }, [lines]);
+  const shortLines = lines.filter((l) => {
+    const pv = l.productId ? productById.get(l.productId) : undefined;
+    return pv && !pv.product.service && Number(pv.stock) - (usedOnInvoice.get(pv.product.id) ?? 0) < 0;
+  });
 
   const pickProduct = (idx: number, id: string) => {
     const p = products.find((x) => String(x.product.id) === id)?.product;
@@ -160,11 +172,13 @@ export default function InvoiceForm() {
 
         <Card title="Items" actions={<Button variant="secondary" onClick={() => setLines((ls) => [...ls, blankLine()])}>+ Add line</Button>}>
           <div className="-mx-5 overflow-x-auto">
-            <table className="w-full min-w-[900px] text-sm">
+            <table className="w-full min-w-[1000px] text-sm">
               <thead>
                 <tr className="text-left text-xs uppercase text-slate-500">
                   <th className="px-2 py-1">Product</th><th className="px-2 py-1">Description</th><th className="px-2 py-1">HSN/SAC</th>
-                  <th className="px-2 py-1">Qty</th><th className="px-2 py-1">Unit</th><th className="px-2 py-1">Rate</th>
+                  <th className="px-2 py-1">Qty</th>
+                  <th className="px-2 py-1" title="Stock in hand now. The small number shows what will be left after this invoice.">Avl. Stock</th>
+                  <th className="px-2 py-1">Unit</th><th className="px-2 py-1">Rate</th>
                   <th className="px-2 py-1">Discount</th><th className="px-2 py-1">GST %</th><th className="px-2 py-1 text-right">Amount</th><th />
                 </tr>
               </thead>
@@ -174,12 +188,20 @@ export default function InvoiceForm() {
                     <td className="px-2 py-1 w-40">
                       <select className={inputCls} value={l.productId ?? ''} onChange={(e) => pickProduct(idx, e.target.value)}>
                         <option value="">-</option>
-                        {products.filter((p) => p.product.active).map((p) => <option key={p.product.id} value={p.product.id}>{p.product.name}</option>)}
+                        {products.filter((p) => p.product.active).map((p) => {
+                          const out = !p.product.service && Number(p.stock) <= 0;
+                          return (
+                            <option key={p.product.id} value={p.product.id} disabled={out && l.productId !== p.product.id}>
+                              {p.product.name}{p.product.service ? '' : out ? ' (Out of stock)' : ` (Stock: ${num(p.stock, 3)})`}
+                            </option>
+                          );
+                        })}
                       </select>
                     </td>
                     <td className="px-2 py-1"><input className={inputCls} value={l.description} onChange={(e) => updateLine(idx, { description: e.target.value })} required /></td>
                     <td className="px-2 py-1 w-24"><input className={inputCls} value={l.hsnSac} onChange={(e) => updateLine(idx, { hsnSac: e.target.value })} /></td>
                     <td className="px-2 py-1 w-20"><input className={inputCls} type="number" step="0.001" min="0.001" value={l.quantity} onChange={(e) => updateLine(idx, { quantity: e.target.value })} required /></td>
+                    <td className="w-24 px-2 py-1"><StockCell pv={l.productId ? productById.get(l.productId) : undefined} used={l.productId ? usedOnInvoice.get(l.productId) ?? 0 : 0} /></td>
                     <td className="px-2 py-1 w-20"><input className={inputCls} value={l.unit} onChange={(e) => updateLine(idx, { unit: e.target.value })} /></td>
                     <td className="px-2 py-1 w-28"><input className={inputCls} type="number" step="0.01" min="0" value={l.unitPrice} onChange={(e) => updateLine(idx, { unitPrice: e.target.value })} required /></td>
                     <td className="px-2 py-1 w-24"><input className={inputCls} type="number" step="0.01" min="0" value={l.discount} onChange={(e) => updateLine(idx, { discount: e.target.value })} /></td>
@@ -200,6 +222,13 @@ export default function InvoiceForm() {
             </table>
           </div>
 
+          {shortLines.length > 0 && (
+            <div className="mt-3 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
+              <b>Invoice cannot be saved: not enough stock</b> for {[...new Set(shortLines.map((l) => l.description || 'item'))].join(', ')}.
+              Reduce the quantity, remove the line, or record a purchase / stock inward first.
+            </div>
+          )}
+
           <div className="mt-4 flex flex-col gap-4 md:flex-row md:justify-between">
             <div className="md:w-1/2">
               <Field label="Notes / terms"><textarea className={inputCls} rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
@@ -219,10 +248,31 @@ export default function InvoiceForm() {
 
         <div className="flex justify-end gap-2">
           <Button variant="secondary" onClick={() => navigate('/app/invoices')}>Cancel</Button>
-          <Button type="submit" disabled={busy || !business?.stateCode}>{busy ? 'Saving...' : 'Save & issue invoice'}</Button>
+          <Button type="submit" disabled={busy || !business?.stateCode || shortLines.length > 0}
+            title={shortLines.length > 0 ? 'Not enough stock for one or more items' : undefined}>
+            {busy ? 'Saving...' : 'Save & issue invoice'}
+          </Button>
         </div>
       </form>
     </>
+  );
+}
+
+/** Available stock for a line: current balance, plus what remains after every line of this product on the invoice. */
+function StockCell({ pv, used }: { pv?: ProductView; used: number }) {
+  if (!pv) return <span className="block pt-2 text-xs text-slate-300">-</span>;
+  if (pv.product.service) return <span className="block pt-2 text-xs text-slate-400">Service</span>;
+  const stock = Number(pv.stock);
+  const after = stock - used;
+  const low = Number(pv.product.lowStockThreshold);
+  const tone = after < 0 ? 'text-rose-600' : low > 0 && after <= low ? 'text-amber-600' : 'text-emerald-700';
+  return (
+    <div className="pt-1.5 leading-tight" title={`In stock: ${stock} ${pv.product.unit}. After this invoice: ${after}.`}>
+      <div className={`font-semibold tabular-nums ${tone}`}>{num(stock, 3)} <span className="text-xs font-normal">{pv.product.unit}</span></div>
+      <div className={`text-[11px] tabular-nums ${after < 0 ? 'font-semibold text-rose-600' : 'text-slate-400'}`}>
+        {after < 0 ? `Short by ${num(-after, 3)}` : `Left: ${num(after, 3)}`}
+      </div>
+    </div>
   );
 }
 
@@ -234,3 +284,4 @@ function Row({ label, value }: { label: string; value: number }) {
     </div>
   );
 }
+

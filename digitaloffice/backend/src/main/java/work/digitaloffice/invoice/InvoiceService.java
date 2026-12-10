@@ -8,6 +8,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -106,6 +107,8 @@ public class InvoiceService {
         inv.setCustomerAddress(customer != null ? customer.getBillingAddress() : blankToNull(req.customerAddress()));
         inv.setNotes(blankToNull(req.notes()));
         inv.setCreatedBy(userId);
+
+        requireStock(businessId, req.items());
 
         List<GstCalculator.LineResult> results = new ArrayList<>();
         int lineNo = 1;
@@ -260,6 +263,44 @@ public class InvoiceService {
         return inv;
     }
 
+    /**
+     * Blocks the invoice if any stocked product does not have enough stock (zero stock included).
+     * Quantities of the same product on several lines are added together. Product rows are locked
+     * (in id order) so two invoices created at the same moment cannot both sell the last units.
+     * Services and free-text lines are not checked.
+     */
+    private void requireStock(Long businessId, List<ItemRequest> items) {
+        Map<Long, BigDecimal> needed = new TreeMap<>();
+        for (ItemRequest it : items) {
+            if (it.productId() != null) needed.merge(it.productId(), it.quantity(), BigDecimal::add);
+        }
+        if (needed.isEmpty()) return;
+        List<String> problems = new ArrayList<>();
+        for (Map.Entry<Long, BigDecimal> e : needed.entrySet()) {
+            jdbc.queryForList("SELECT id FROM do_products WHERE id = ? AND business_id = ? FOR UPDATE",
+                    Long.class, e.getKey(), businessId);
+            Product p = products.findByIdAndBusinessId(e.getKey(), businessId)
+                    .orElseThrow(() -> ApiException.notFound("Product"));
+            if (p.isService()) continue;
+            BigDecimal available = jdbc.queryForObject(
+                    "SELECT COALESCE(SUM(quantity), 0) FROM do_stock_movements WHERE business_id = ? AND product_id = ?",
+                    BigDecimal.class, businessId, p.getId());
+            if (available == null) available = BigDecimal.ZERO;
+            if (available.compareTo(e.getValue()) < 0) {
+                problems.add(p.getName() + " (available " + plain(available) + " " + p.getUnit()
+                        + ", required " + plain(e.getValue()) + ")");
+            }
+        }
+        if (!problems.isEmpty()) {
+            throw ApiException.badRequest("Not enough stock: " + String.join("; ", problems)
+                    + ". Record a purchase or stock inward first.");
+        }
+    }
+
+    private static String plain(BigDecimal v) {
+        return v.signum() == 0 ? "0" : v.stripTrailingZeros().toPlainString();
+    }
+
     private Invoice load(Long businessId, Long invoiceId) {
         return invoices.findWithItemsByIdAndBusinessId(invoiceId, businessId)
                 .orElseThrow(() -> ApiException.notFound("Invoice"));
@@ -284,3 +325,4 @@ public class InvoiceService {
         return null;
     }
 }
+
