@@ -131,14 +131,18 @@ def run(api, suffix):
     _, cat = api.call("POST", f"{bp}/product-categories", {"name": f"Cat {suffix}"})
     check("Inventory", "create category", cat.get("id"))
 
-    item = lambda q, price=1000, disc=0, rate=18: {  # noqa: E731
+    item = lambda q, price=1000, pct=0, rate=18: {  # noqa: E731  (pct = discount %)
         "productId": pid, "description": "Test item", "hsnSac": "8536", "quantity": q, "unit": "NOS",
-        "unitPrice": price, "discount": disc, "taxRate": rate}
+        "unitPrice": price, "discountPercent": pct, "taxRate": rate}
 
     # ---------------- Quotation -> invoice ----------------
     _, qt = api.call("POST", f"{bp}/quotations", {
-        "customerId": c_local["id"], "quotationDate": T, "validUntil": T, "items": [item(2, disc=100)]})
-    # 2 x 1000 - 100 = 1900 taxable; 9% + 9% = 171 + 171; total 2242
+        "customerId": c_local["id"], "quotationDate": T, "validUntil": T, "items": [item(2, pct=5)]})
+    # 2 x 1000 = 2000, 5% discount = 100 -> 1900 taxable; 9% + 9% = 171 + 171; total 2242
+    check("Discount %", "5% of 2000 = 100 discount", approx(qt["discountTotal"], 100))
+    check("Discount %", "discount % stored on line", approx(qt["items"][0]["discountPercent"], 5))
+    st, _ = api.call("POST", f"{bp}/quotations", {"customerId": c_local["id"], "items": [item(1, pct=150)]}, expect_error=True)
+    check("Discount %", "discount over 100% rejected (400)", st == 400, f"got {st}")
     check("Quotation", "intra-state taxable 1900", approx(qt["taxableTotal"], 1900))
     check("Quotation", "CGST 171 / SGST 171 / IGST 0",
           approx(qt["cgstTotal"], 171) and approx(qt["sgstTotal"], 171) and approx(qt["igstTotal"], 0))
@@ -150,6 +154,7 @@ def run(api, suffix):
     _, conv = api.call("POST", f"{bp}/quotations/{qt['id']}/convert")
     _, inv1 = api.call("GET", f"{bp}/invoices/{conv['invoiceId']}")
     check("Quotation", "converted invoice total 2242", approx(inv1["grandTotal"], 2242))
+    check("Discount %", "discount % carried to the invoice", approx(inv1["items"][0]["discountPercent"], 5))
     check("Integration", "invoice reduced stock to 98", approx(stock_of(pid), 98))
     _, qt2 = api.call("GET", f"{bp}/quotations/{qt['id']}")
     check("Quotation", "status CONVERTED and linked", qt2["status"] == "CONVERTED" and qt2["convertedInvoiceId"] == inv1["id"])
@@ -171,6 +176,26 @@ def run(api, suffix):
     s_before = stock_of(pid)
     api.call("POST", f"{bp}/invoices/{inv3['id']}/cancel")
     check("Invoice", "cancel restores stock (+4)", approx(stock_of(pid), s_before + 4))
+
+    # ---------------- Stock check on invoices ----------------
+    _, zero = api.call("POST", f"{bp}/products", {
+        "name": f"Zero Stock {suffix}", "sku": f"Z-{suffix}", "unit": "NOS", "salePrice": 100, "taxRate": 18,
+        "service": False})
+    zitem = {"productId": zero["id"], "description": "Zero", "quantity": 1, "unitPrice": 100, "taxRate": 18}
+    st, err = api.call("POST", f"{bp}/invoices", {"customerName": "X", "items": [zitem]}, expect_error=True)
+    check("Stock rule", "invoice blocked when stock is zero (400)",
+          st == 400 and "Not enough stock" in str(err), f"got {st}")
+    api.call("POST", f"{bp}/stock-movements", {"productId": zero["id"], "type": "IN", "quantity": 2})
+    st, err = api.call("POST", f"{bp}/invoices", {"customerName": "X", "items": [dict(zitem, quantity=3)]},
+                       expect_error=True)
+    check("Stock rule", "invoice blocked when qty > stock (400)", st == 400, f"got {st}")
+    st, err = api.call("POST", f"{bp}/invoices", {"customerName": "X",
+                                                   "items": [dict(zitem, quantity=1), dict(zitem, quantity=2)]},
+                       expect_error=True)
+    check("Stock rule", "same product on two lines is added up (400)", st == 400, f"got {st}")
+    st, okinv = api.call("POST", f"{bp}/invoices", {"customerName": "X", "items": [dict(zitem, quantity=2)]})
+    check("Stock rule", "invoice allowed when qty = stock", st == 200 and okinv.get("id"))
+    check("Stock rule", "stock now 0", approx(stock_of(zero["id"]), 0))
 
     # ---------------- Purchases ----------------
     _, sup = api.call("POST", f"{bp}/suppliers", {"name": f"Test Supplier {suffix}", "stateCode": other_state})

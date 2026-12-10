@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { discountLabel } from '../../components/LineItemsEditor';
 import { Alert, Badge, Button, Card, Field, inputCls, Spinner, Td, Th } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
 import { useBizPath, useBusiness } from '../../lib/business';
@@ -79,7 +80,7 @@ export default function PurchaseView() {
           </div>
           <div className="-mx-6 mt-4 overflow-x-auto">
             <table className="w-full">
-              <thead><tr><Th>Description</Th><Th>HSN</Th><Th right>Qty</Th><Th right>Rate</Th><Th right>Taxable</Th><Th right>GST</Th><Th right>Total</Th></tr></thead>
+              <thead><tr><Th>Description</Th><Th>HSN</Th><Th right>Qty</Th><Th right>Rate</Th><Th right>Disc.</Th><Th right>Taxable</Th><Th right>GST</Th><Th right>Total</Th></tr></thead>
               <tbody>
                 {p.items.map((i) => (
                   <tr key={i.id}>
@@ -87,6 +88,7 @@ export default function PurchaseView() {
                     <Td>{i.hsnSac}</Td>
                     <Td right>{num(i.quantity, 3)} {i.unit}</Td>
                     <Td right>{num(i.unitPrice)}</Td>
+                    <Td right>{discountLabel(i)}</Td>
                     <Td right>{num(i.taxableValue)}</Td>
                     <Td right>{num(i.taxAmount)} <span className="text-xs text-slate-400">({Number(i.taxRate)}%)</span></Td>
                     <Td right>{num(i.lineTotal)}</Td>

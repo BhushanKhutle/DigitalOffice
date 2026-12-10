@@ -25,7 +25,18 @@ public final class InvoiceDtos {
             @Size(max = 20) String unit,
             @NotNull @DecimalMin("0") BigDecimal unitPrice,
             @DecimalMin("0") BigDecimal discount,
-            @NotNull @DecimalMin("0") @DecimalMax("100") BigDecimal taxRate) {}
+            @NotNull @DecimalMin("0") @DecimalMax("100") BigDecimal taxRate,
+            @DecimalMin(value = "0", message = "Discount % cannot be negative")
+            @DecimalMax(value = "100", message = "Discount % cannot exceed 100") BigDecimal discountPercent) {
+
+        /** Rupee discount used for tax: from discountPercent when given, otherwise the rupee discount (older clients). */
+        public BigDecimal effectiveDiscount() {
+            if (discountPercent != null) {
+                return GstCalculator.percentDiscount(quantity, unitPrice, discountPercent);
+            }
+            return discount;
+        }
+    }
 
     public record InvoiceRequest(
             Long customerId,

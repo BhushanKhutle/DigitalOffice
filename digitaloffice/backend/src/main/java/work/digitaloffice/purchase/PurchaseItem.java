@@ -34,6 +34,8 @@ public class PurchaseItem {
     private BigDecimal quantity;
     private String unit;
     private BigDecimal unitPrice;
+    private BigDecimal discount;
+    private BigDecimal discountPercent;
     private BigDecimal taxRate;
     private BigDecimal taxableValue;
     private BigDecimal taxAmount;

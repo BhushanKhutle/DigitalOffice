@@ -36,6 +36,7 @@ public class InvoiceItem {
     private String unit;
     private BigDecimal unitPrice;
     private BigDecimal discount;
+    private BigDecimal discountPercent;
     private BigDecimal taxableValue;
     private BigDecimal taxRate;
     private BigDecimal cgstAmount;

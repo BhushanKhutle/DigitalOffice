@@ -109,6 +109,8 @@ public class PurchaseService {
             item.setQuantity(it.quantity());
             item.setUnit(blankToNull(it.unit()));
             item.setUnitPrice(it.unitPrice());
+            item.setDiscount(r.discount());
+            item.setDiscountPercent(it.discountPercent());
             item.setTaxRate(it.taxRate());
             item.setTaxableValue(r.taxable());
             item.setTaxAmount(r.cgst().add(r.sgst()).add(r.igst()));

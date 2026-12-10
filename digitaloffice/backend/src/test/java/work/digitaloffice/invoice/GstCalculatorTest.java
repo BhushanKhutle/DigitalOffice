@@ -41,6 +41,15 @@ class GstCalculatorTest {
     }
 
     @Test
+    void percentDiscountIsRoundedToPaise() {
+        // 3 x 333.33 = 999.99; 7.5% = 74.99925 -> 75.00
+        assertThat(GstCalculator.percentDiscount(bd("3"), bd("333.33"), bd("7.5"))).isEqualByComparingTo("75.00");
+        // 2 x 1850 = 3700; 5% = 185
+        assertThat(GstCalculator.percentDiscount(bd("2"), bd("1850"), bd("5"))).isEqualByComparingTo("185.00");
+        assertThat(GstCalculator.percentDiscount(bd("1"), bd("100"), bd("100"))).isEqualByComparingTo("100.00");
+    }
+
+    @Test
     void discountCannotExceedLineAmount() {
         assertThatThrownBy(() -> GstCalculator.line(
                 new GstCalculator.LineInput(bd("1"), bd("10"), bd("11"), bd("18")), true))

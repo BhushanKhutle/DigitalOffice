@@ -118,7 +118,7 @@ public class InvoiceService {
                         .orElseThrow(() -> ApiException.notFound("Product"));
             }
             GstCalculator.LineResult r = GstCalculator.line(
-                    new GstCalculator.LineInput(it.quantity(), it.unitPrice(), it.discount(), it.taxRate()), intra);
+                    new GstCalculator.LineInput(it.quantity(), it.unitPrice(), it.effectiveDiscount(), it.taxRate()), intra);
             results.add(r);
 
             InvoiceItem item = new InvoiceItem();
@@ -130,6 +130,7 @@ public class InvoiceService {
             item.setUnit(blankToNull(it.unit()));
             item.setUnitPrice(it.unitPrice());
             item.setDiscount(r.discount());
+            item.setDiscountPercent(it.discountPercent());
             item.setTaxableValue(r.taxable());
             item.setTaxRate(it.taxRate());
             item.setCgstAmount(r.cgst());
@@ -192,6 +193,7 @@ public class InvoiceService {
             c.setUnit(o.getUnit());
             c.setUnitPrice(o.getUnitPrice());
             c.setDiscount(o.getDiscount());
+            c.setDiscountPercent(o.getDiscountPercent());
             c.setTaxableValue(o.getTaxableValue());
             c.setTaxRate(o.getTaxRate());
             c.setCgstAmount(o.getCgstAmount());
@@ -270,7 +272,7 @@ public class InvoiceService {
      * Services and free-text lines are not checked.
      */
     private void requireStock(Long businessId, List<ItemRequest> items) {
-        Map<Long, BigDecimal> needed = new TreeMap<>();
+        Map<Long, BigDecimal> needed = new TreeMap<>(); // sorted ids = consistent lock order
         for (ItemRequest it : items) {
             if (it.productId() != null) needed.merge(it.productId(), it.quantity(), BigDecimal::add);
         }
@@ -325,4 +327,3 @@ public class InvoiceService {
         return null;
     }
 }
-

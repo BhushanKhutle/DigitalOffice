@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { discountLabel } from '../../components/LineItemsEditor';
 import { Alert, Badge, Button, Card, Field, inputCls } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
 import { useBizPath, useBusiness } from '../../lib/business';
@@ -46,6 +47,7 @@ export default function InvoiceView() {
   const active = inv.status !== 'CANCELLED';
   const outstanding = Number(inv.grandTotal) - Number(inv.amountPaid);
   const intra = inv.supplyType === 'INTRA';
+  const hasDiscount = inv.items.some((i) => Number(i.discount ?? 0) > 0);
 
   return (
     <>
@@ -110,7 +112,9 @@ export default function InvoiceView() {
             <thead>
               <tr className="border-b border-slate-300 text-left">
                 <th className="py-1">#</th><th>Description</th><th>HSN/SAC</th><th className="text-right">Qty</th>
-                <th className="text-right">Rate</th><th className="text-right">Taxable</th><th className="text-right">GST</th>
+                <th className="text-right">Rate</th>
+                {hasDiscount && <th className="text-right">Disc.</th>}
+                <th className="text-right">Taxable</th><th className="text-right">GST</th>
                 <th className="text-right">Amount</th>
               </tr>
             </thead>
@@ -122,6 +126,7 @@ export default function InvoiceView() {
                   <td>{i.hsnSac}</td>
                   <td className="text-right">{num(i.quantity, 3)} {i.unit}</td>
                   <td className="text-right">{num(i.unitPrice)}</td>
+                  {hasDiscount && <td className="text-right">{discountLabel(i)}</td>}
                   <td className="text-right">{num(i.taxableValue)}</td>
                   <td className="text-right">{Number(i.taxRate)}%</td>
                   <td className="text-right">{num(i.lineTotal)}</td>

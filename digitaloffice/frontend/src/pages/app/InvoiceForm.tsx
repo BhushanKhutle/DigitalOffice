@@ -4,7 +4,8 @@ import { Alert, Button, Card, Field, inputCls, PageHeader } from '../../componen
 import { api, errorMessage } from '../../lib/api';
 import { useBizPath, useBusiness } from '../../lib/business';
 import { inr, isoDate, num } from '../../lib/format';
-import { calcLine, calcTotals } from '../../lib/gst';
+import { discountPctOf } from '../../components/LineItemsEditor';
+import { calcLinePct, calcTotals } from '../../lib/gst';
 import { GST_RATES, STATES } from '../../lib/states';
 import type { Customer, Invoice, ProductView } from '../../lib/types';
 
@@ -61,7 +62,7 @@ export default function InvoiceForm() {
       setNotes(inv.notes ?? '');
       setLines(inv.items.map((i) => ({
         productId: i.productId, description: i.description, hsnSac: i.hsnSac ?? '', quantity: String(i.quantity),
-        unit: i.unit ?? '', unitPrice: String(i.unitPrice), discount: i.discount ? String(i.discount) : '', taxRate: String(Number(i.taxRate)),
+        unit: i.unit ?? '', unitPrice: String(i.unitPrice), discount: discountPctOf(i), taxRate: String(Number(i.taxRate)),
       })));
     }).catch((e) => setError(errorMessage(e)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -72,7 +73,7 @@ export default function InvoiceForm() {
   const intra = effectivePos === business?.stateCode;
 
   const calcs = useMemo(
-    () => lines.map((l) => calcLine(Number(l.quantity), Number(l.unitPrice), Number(l.discount), Number(l.taxRate), intra)),
+    () => lines.map((l) => calcLinePct(Number(l.quantity), Number(l.unitPrice), Number(l.discount), Number(l.taxRate), intra)),
     [lines, intra],
   );
   const totals = calcTotals(calcs);
@@ -126,7 +127,8 @@ export default function InvoiceForm() {
             quantity: Number(l.quantity),
             unit: l.unit,
             unitPrice: Number(l.unitPrice || 0),
-            discount: Number(l.discount || 0),
+            discount: 0,
+            discountPercent: Number(l.discount || 0),
             taxRate: Number(l.taxRate),
           })),
         },
@@ -179,7 +181,7 @@ export default function InvoiceForm() {
                   <th className="px-2 py-1">Qty</th>
                   <th className="px-2 py-1" title="Stock in hand now. The small number shows what will be left after this invoice.">Avl. Stock</th>
                   <th className="px-2 py-1">Unit</th><th className="px-2 py-1">Rate</th>
-                  <th className="px-2 py-1">Discount</th><th className="px-2 py-1">GST %</th><th className="px-2 py-1 text-right">Amount</th><th />
+                  <th className="px-2 py-1">Disc %</th><th className="px-2 py-1">GST %</th><th className="px-2 py-1 text-right">Amount</th><th />
                 </tr>
               </thead>
               <tbody>
@@ -204,7 +206,11 @@ export default function InvoiceForm() {
                     <td className="w-24 px-2 py-1"><StockCell pv={l.productId ? productById.get(l.productId) : undefined} used={l.productId ? usedOnInvoice.get(l.productId) ?? 0 : 0} /></td>
                     <td className="px-2 py-1 w-20"><input className={inputCls} value={l.unit} onChange={(e) => updateLine(idx, { unit: e.target.value })} /></td>
                     <td className="px-2 py-1 w-28"><input className={inputCls} type="number" step="0.01" min="0" value={l.unitPrice} onChange={(e) => updateLine(idx, { unitPrice: e.target.value })} required /></td>
-                    <td className="px-2 py-1 w-24"><input className={inputCls} type="number" step="0.01" min="0" value={l.discount} onChange={(e) => updateLine(idx, { discount: e.target.value })} /></td>
+                    <td className="px-2 py-1 w-24">
+                      <input className={inputCls} type="number" step="0.01" min="0" max="100" placeholder="0" value={l.discount}
+                        onChange={(e) => updateLine(idx, { discount: e.target.value })} aria-label="Discount %" />
+                      {Number(l.discount) > 0 && calcs[idx] && <div className="mt-0.5 text-[11px] text-slate-400">- {inr(calcs[idx].discount)}</div>}
+                    </td>
                     <td className="px-2 py-1 w-24">
                       <select className={inputCls} value={l.taxRate} onChange={(e) => updateLine(idx, { taxRate: e.target.value })}>
                         {GST_RATES.map((r) => <option key={r} value={r}>{r}%</option>)}
@@ -284,4 +290,3 @@ function Row({ label, value }: { label: string; value: number }) {
     </div>
   );
 }
-

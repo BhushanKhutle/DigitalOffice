@@ -1,11 +1,11 @@
 import { useMemo } from 'react';
 import { inr } from '../lib/format';
-import { calcLine, calcTotals, type LineCalc } from '../lib/gst';
+import { calcLinePct, calcTotals, type LineCalc } from '../lib/gst';
 import { GST_RATES } from '../lib/states';
 import type { InvoiceItem, ProductView } from '../lib/types';
 import { Button, inputCls } from './ui';
 
-/** Editable GST line items shared by Quotations and Purchases. */
+/** Editable GST line items shared by Quotations and Purchases. `discount` is a PERCENTAGE (0-100). */
 export interface EditLine {
   productId?: number;
   description: string;
@@ -17,6 +17,21 @@ export interface EditLine {
   taxRate: string;
 }
 
+/** % to show when editing a saved line. Older lines stored only a rupee discount, so convert it back. */
+export function discountPctOf(i: { discount?: number; discountPercent?: number | null; quantity: number; unitPrice: number }): string {
+  if (i.discountPercent != null) return Number(i.discountPercent) ? String(Number(i.discountPercent)) : '';
+  const gross = Number(i.quantity) * Number(i.unitPrice);
+  const d = Number(i.discount ?? 0);
+  return d && gross ? String(Math.round((d / gross) * 10000) / 100) : '';
+}
+
+/** Short label for printed documents: "5%" (or the rupee amount for old documents). */
+export function discountLabel(i: { discount?: number; discountPercent?: number | null }): string {
+  if (i.discountPercent != null && Number(i.discountPercent) > 0) return `${Number(i.discountPercent)}%`;
+  if (Number(i.discount ?? 0) > 0) return Number(i.discount).toFixed(2);
+  return '-';
+}
+
 export const blankLine = (): EditLine => ({
   description: '', hsnSac: '', quantity: '1', unit: 'NOS', unitPrice: '', discount: '', taxRate: '18',
 });
@@ -24,7 +39,7 @@ export const blankLine = (): EditLine => ({
 export const linesFromItems = (items: InvoiceItem[]): EditLine[] =>
   items.map((i) => ({
     productId: i.productId, description: i.description, hsnSac: i.hsnSac ?? '', quantity: String(i.quantity),
-    unit: i.unit ?? '', unitPrice: String(i.unitPrice), discount: i.discount ? String(i.discount) : '',
+    unit: i.unit ?? '', unitPrice: String(i.unitPrice), discount: discountPctOf(i),
     taxRate: String(Number(i.taxRate)),
   }));
 
@@ -36,13 +51,14 @@ export const toItemRequests = (lines: EditLine[]) =>
     quantity: Number(l.quantity),
     unit: l.unit,
     unitPrice: Number(l.unitPrice || 0),
-    discount: Number(l.discount || 0),
+    discount: 0,
+    discountPercent: Number(l.discount || 0),
     taxRate: Number(l.taxRate),
   }));
 
 export function useLineCalcs(lines: EditLine[], intra: boolean) {
   const calcs = useMemo(
-    () => lines.map((l) => calcLine(Number(l.quantity), Number(l.unitPrice), Number(l.discount), Number(l.taxRate), intra)),
+    () => lines.map((l) => calcLinePct(Number(l.quantity), Number(l.unitPrice), Number(l.discount), Number(l.taxRate), intra)),
     [lines, intra],
   );
   return { calcs, totals: calcTotals(calcs) };
@@ -77,7 +93,7 @@ export function LineItemsEditor({ lines, setLines, products, calcs, priceFrom = 
             <tr className="text-left text-xs uppercase text-slate-500">
               <th className="px-2 py-1">Product</th><th className="px-2 py-1">Description</th><th className="px-2 py-1">HSN/SAC</th>
               <th className="px-2 py-1">Qty</th><th className="px-2 py-1">Unit</th><th className="px-2 py-1">Rate</th>
-              <th className="px-2 py-1">Discount</th><th className="px-2 py-1">GST %</th><th className="px-2 py-1 text-right">Amount</th><th />
+              <th className="px-2 py-1">Disc %</th><th className="px-2 py-1">GST %</th><th className="px-2 py-1 text-right">Amount</th><th />
             </tr>
           </thead>
           <tbody>
@@ -98,7 +114,11 @@ export function LineItemsEditor({ lines, setLines, products, calcs, priceFrom = 
                 <td className="w-20 px-2 py-1"><input className={inputCls} type="number" step="0.001" min="0.001" value={l.quantity} onChange={(e) => update(idx, { quantity: e.target.value })} required aria-label="Quantity" /></td>
                 <td className="w-20 px-2 py-1"><input className={inputCls} value={l.unit} onChange={(e) => update(idx, { unit: e.target.value })} aria-label="Unit" /></td>
                 <td className="w-28 px-2 py-1"><input className={inputCls} type="number" step="0.01" min="0" value={l.unitPrice} onChange={(e) => update(idx, { unitPrice: e.target.value })} required aria-label="Rate" /></td>
-                <td className="w-24 px-2 py-1"><input className={inputCls} type="number" step="0.01" min="0" value={l.discount} onChange={(e) => update(idx, { discount: e.target.value })} aria-label="Discount" /></td>
+                <td className="w-24 px-2 py-1">
+                  <input className={inputCls} type="number" step="0.01" min="0" max="100" placeholder="0" value={l.discount}
+                    onChange={(e) => update(idx, { discount: e.target.value })} aria-label="Discount %" />
+                  {Number(l.discount) > 0 && calcs[idx] && <div className="mt-0.5 text-[11px] text-slate-400">- {inr(calcs[idx].discount)}</div>}
+                </td>
                 <td className="w-24 px-2 py-1">
                   <select className={inputCls} value={l.taxRate} onChange={(e) => update(idx, { taxRate: e.target.value })} aria-label="GST rate">
                     {GST_RATES.map((r) => <option key={r} value={r}>{r}%</option>)}

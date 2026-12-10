@@ -69,7 +69,7 @@ public class TaxDocumentSupport {
                         .orElseThrow(() -> ApiException.notFound("Product"));
             }
             out.add(new CalculatedLine(it, GstCalculator.line(
-                    new GstCalculator.LineInput(it.quantity(), it.unitPrice(), it.discount(), it.taxRate()),
+                    new GstCalculator.LineInput(it.quantity(), it.unitPrice(), it.effectiveDiscount(), it.taxRate()),
                     intraState)));
         }
         return out;

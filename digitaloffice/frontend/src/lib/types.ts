@@ -74,6 +74,8 @@ export interface InvoiceItem {
   unit?: string;
   unitPrice: number;
   discount?: number;
+  /** % entered by the user (null on documents created before discounts were in %) */
+  discountPercent?: number | null;
   taxableValue?: number;
   taxRate: number;
   cgstAmount?: number;
@@ -221,6 +223,8 @@ export interface PurchaseItem {
   quantity: number;
   unit?: string;
   unitPrice: number;
+  discount?: number;
+  discountPercent?: number | null;
   taxRate: number;
   taxableValue: number;
   taxAmount: number;

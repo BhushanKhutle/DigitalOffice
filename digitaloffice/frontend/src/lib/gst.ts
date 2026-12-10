@@ -14,6 +14,13 @@ export interface LineCalc {
   total: number;
 }
 
+/** Line with the discount given as a percentage of qty x rate (mirrors backend GstCalculator.percentDiscount). */
+export function calcLinePct(qty: number, price: number, discountPct: number, rate: number, intra: boolean): LineCalc {
+  const gross = r2((qty || 0) * (price || 0));
+  const pct = Math.min(100, Math.max(0, discountPct || 0));
+  return calcLine(qty, price, r2((gross * pct) / 100), rate, intra);
+}
+
 export function calcLine(qty: number, price: number, discount: number, rate: number, intra: boolean): LineCalc {
   const gross = r2((qty || 0) * (price || 0));
   const disc = r2(discount || 0);

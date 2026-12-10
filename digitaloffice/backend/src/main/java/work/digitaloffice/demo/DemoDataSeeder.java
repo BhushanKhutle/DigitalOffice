@@ -141,7 +141,7 @@ public class DemoDataSeeder implements ApplicationRunner {
         Invoice inv1 = invoices.create(bid, new InvoiceRequest(sharma.getId(), null, null, null, null, today, today.plusDays(15),
                 "Thank you for your business.", List.of(
                         item(bulb, "20", "0"),
-                        item(fan, "2", "100"))));
+                        item(fan, "2", "5"))));
         invoices.recordPayment(bid, inv1.getId(),
                 new PaymentRequest(inv1.getGrandTotal(), today, "UPI", "UPI-DEMO-0001"));
 
@@ -193,9 +193,10 @@ public class DemoDataSeeder implements ApplicationRunner {
         return p;
     }
 
-    private static ItemRequest item(Product p, String qty, String discount) {
+    /** discountPct is a percentage, e.g. "5" = 5%. */
+    private static ItemRequest item(Product p, String qty, String discountPct) {
         return new ItemRequest(p.getId(), p.getName(), p.getHsnSac(), new BigDecimal(qty), p.getUnit(),
-                p.getSalePrice(), new BigDecimal(discount), p.getTaxRate());
+                p.getSalePrice(), BigDecimal.ZERO, p.getTaxRate(), new BigDecimal(discountPct));
     }
 
     private void sale(Long bid, LocalDate date, String amount, String mode, String note) {

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { displayDate, inr, num } from '../lib/format';
 import { stateName } from '../lib/states';
 import type { Business, InvoiceItem } from '../lib/types';
+import { discountLabel } from './LineItemsEditor';
 
 /** Printable A4 layout for GST documents (quotation; reusable for other documents). */
 export function TaxDocumentPrint({ business, title, number, date, extraDates, partyLabel, partyName, partyAddress,
@@ -81,7 +82,7 @@ export function TaxDocumentPrint({ business, title, number, date, extraDates, pa
                 <td>{i.hsnSac}</td>
                 <td className="text-right">{num(i.quantity, 3)} {i.unit}</td>
                 <td className="text-right">{num(i.unitPrice)}</td>
-                <td className="text-right">{i.discount ? num(i.discount) : '-'}</td>
+                <td className="text-right">{discountLabel(i)}</td>
                 <td className="text-right">{num(i.taxableValue)}</td>
                 <td className="text-right">{Number(i.taxRate)}%</td>
                 <td className="text-right">{num(i.lineTotal)}</td>

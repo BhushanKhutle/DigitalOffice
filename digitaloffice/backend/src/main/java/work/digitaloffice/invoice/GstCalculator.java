@@ -27,6 +27,13 @@ public final class GstCalculator {
                          BigDecimal cgst, BigDecimal sgst, BigDecimal igst,
                          BigDecimal roundOff, BigDecimal grandTotal) {}
 
+    /** Rupee discount for a percentage: round2(round2(qty x price) x pct / 100). Mirrors lib/gst.ts. */
+    public static BigDecimal percentDiscount(BigDecimal quantity, BigDecimal unitPrice, BigDecimal percent) {
+        if (quantity == null || unitPrice == null || percent == null) return BigDecimal.ZERO.setScale(2);
+        BigDecimal gross = money(quantity.multiply(unitPrice));
+        return money(gross.multiply(percent).divide(HUNDRED));
+    }
+
     public static LineResult line(LineInput in, boolean intraState) {
         if (in.quantity() == null || in.quantity().signum() <= 0) {
             throw new IllegalArgumentException("Quantity must be greater than zero");

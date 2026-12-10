@@ -114,7 +114,8 @@ public class QuotationService {
             throw ApiException.badRequest("Mark the quotation as Accepted before converting it");
         }
         List<ItemRequest> items = q.getItems().stream().map(i -> new ItemRequest(i.getProductId(), i.getDescription(),
-                i.getHsnSac(), i.getQuantity(), i.getUnit(), i.getUnitPrice(), i.getDiscount(), i.getTaxRate())).toList();
+                i.getHsnSac(), i.getQuantity(), i.getUnit(), i.getUnitPrice(), i.getDiscount(), i.getTaxRate(),
+                i.getDiscountPercent())).toList();
         Invoice inv = invoiceService.create(businessId, new InvoiceRequest(q.getCustomerId(), q.getCustomerName(),
                 q.getCustomerGstin(), q.getCustomerAddress(), q.getPlaceOfSupplyStateCode(), LocalDate.now(), null,
                 "Against quotation " + q.getQuotationNumber() + (q.getNotes() != null ? "\n" + q.getNotes() : ""),
@@ -152,6 +153,7 @@ public class QuotationService {
             item.setUnit(blankToNull(it.unit()));
             item.setUnitPrice(it.unitPrice());
             item.setDiscount(r.discount());
+            item.setDiscountPercent(it.discountPercent());
             item.setTaxableValue(r.taxable());
             item.setTaxRate(it.taxRate());
             item.setCgstAmount(r.cgst());
