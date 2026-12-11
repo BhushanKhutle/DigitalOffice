@@ -1,9 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { inr } from '../lib/format';
 import { calcLinePct, calcTotals, type LineCalc } from '../lib/gst';
 import { GST_RATES } from '../lib/states';
 import type { InvoiceItem, ProductView } from '../lib/types';
+import { useIsDesktop } from '../lib/useMediaQuery';
 import { BarcodeScanBar } from './BarcodeScanBar';
+import { Icon } from './icons';
 import { Button, inputCls } from './ui';
 
 /** Editable GST line items shared by Quotations and Purchases. `discount` is a PERCENTAGE (0-100). */
@@ -65,6 +67,34 @@ export function useLineCalcs(lines: EditLine[], intra: boolean) {
   return { calcs, totals: calcTotals(calcs) };
 }
 
+/** Labelled cell for the mobile line card. */
+export function LineCardField({ label, children, className = '' }: { label: string; children: ReactNode; className?: string }) {
+  return (
+    <div className={`min-w-0 ${className}`}>
+      <span className="mb-1 block text-[11px] font-medium uppercase tracking-wide text-slate-500">{label}</span>
+      {children}
+    </div>
+  );
+}
+
+/** Header row of a mobile line card: "Item 2", amount, remove button. */
+export function LineCardHeader({ index, amount, onRemove }: { index: number; amount: ReactNode; onRemove?: () => void }) {
+  return (
+    <div className="mb-2 flex items-center justify-between gap-2">
+      <span className="text-xs font-semibold text-slate-500">Item {index + 1}</span>
+      <span className="flex items-center gap-2">
+        <span className="text-sm font-semibold tabular-nums text-slate-900">{amount}</span>
+        {onRemove && (
+          <button type="button" onClick={onRemove} aria-label={`Remove item ${index + 1}`}
+            className="rounded-md p-1 text-rose-500 hover:bg-rose-50 hover:text-rose-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+            <Icon name="close" className="h-4 w-4" />
+          </button>
+        )}
+      </span>
+    </div>
+  );
+}
+
 export function LineItemsEditor({ lines, setLines, products, calcs, priceFrom = 'salePrice', showStock = false, scanPath }: {
   lines: EditLine[];
   setLines: (fn: (ls: EditLine[]) => EditLine[]) => void;
@@ -76,7 +106,9 @@ export function LineItemsEditor({ lines, setLines, products, calcs, priceFrom = 
   /** Enables the barcode scan bar; returns the lookup API path for a scanned code. */
   scanPath?: (code: string) => string;
 }) {
+  const isDesktop = useIsDesktop();
   const update = (idx: number, patch: Partial<EditLine>) => setLines((ls) => ls.map((l, i) => (i === idx ? { ...l, ...patch } : l)));
+  const remove = (idx: number) => setLines((ls) => ls.filter((_, i) => i !== idx));
   const [scanned, setScanned] = useState<ProductView[]>([]);
   const allProducts = useMemo(
     () => [...products, ...scanned.filter((s) => !products.some((p) => p.product.id === s.product.id))],
@@ -116,66 +148,106 @@ export function LineItemsEditor({ lines, setLines, products, calcs, priceFrom = 
     });
   };
 
+  /** The editable controls of one line; laid out as a table row (desktop) or a card (mobile). */
+  const cells = (l: EditLine, idx: number) => ({
+    product: (
+      <select className={inputCls} value={l.productId ?? ''} onChange={(e) => pick(idx, e.target.value)} aria-label="Product">
+        <option value="">- free text -</option>
+        {allProducts.filter((p) => p.product.active).map((p) => (
+          <option key={p.product.id} value={p.product.id}>
+            {p.product.name}{p.product.sku ? ` (${p.product.sku})` : ''}
+            {showStock && !p.product.service ? ` - Stock: ${Number(p.stock)}` : ''}
+          </option>
+        ))}
+      </select>
+    ),
+    description: <input className={inputCls} value={l.description} onChange={(e) => update(idx, { description: e.target.value })} required aria-label="Description" />,
+    hsn: <input className={inputCls} value={l.hsnSac} inputMode="numeric" onChange={(e) => update(idx, { hsnSac: e.target.value })} aria-label="HSN/SAC" />,
+    qty: <input className={inputCls} type="number" inputMode="decimal" step="0.001" min="0.001" value={l.quantity} onChange={(e) => update(idx, { quantity: e.target.value })} required aria-label="Quantity" />,
+    stock: <StockInfo pv={l.productId ? byId.get(l.productId) : undefined} used={l.productId ? usedQty.get(l.productId) ?? 0 : 0} />,
+    unit: <input className={inputCls} value={l.unit} onChange={(e) => update(idx, { unit: e.target.value })} aria-label="Unit" />,
+    rate: <input className={inputCls} type="number" inputMode="decimal" step="0.01" min="0" value={l.unitPrice} onChange={(e) => update(idx, { unitPrice: e.target.value })} required aria-label="Rate" />,
+    disc: (
+      <>
+        <input className={inputCls} type="number" inputMode="decimal" step="0.01" min="0" max="100" placeholder="0" value={l.discount}
+          onChange={(e) => update(idx, { discount: e.target.value })} aria-label="Discount %" />
+        {Number(l.discount) > 0 && calcs[idx] && <div className="mt-0.5 text-[11px] text-slate-400">- {inr(calcs[idx].discount)}</div>}
+      </>
+    ),
+    gst: (
+      <select className={inputCls} value={l.taxRate} onChange={(e) => update(idx, { taxRate: e.target.value })} aria-label="GST rate">
+        {GST_RATES.map((r) => <option key={r} value={r}>{r}%</option>)}
+      </select>
+    ),
+    amount: inr(calcs[idx]?.total),
+  });
+
   return (
     <div>
       {scanPath && <BarcodeScanBar lookupPath={scanPath} onProduct={addScanned} />}
-      <div className="-mx-5 overflow-x-auto">
-        <table className={`w-full ${showStock ? 'min-w-[1020px]' : 'min-w-[920px]'} text-sm`}>
-          <thead>
-            <tr className="text-left text-xs uppercase text-slate-500">
-              <th className="px-2 py-1">Product</th><th className="px-2 py-1">Description</th><th className="px-2 py-1">HSN/SAC</th>
-              <th className="px-2 py-1">Qty</th>
-              {showStock && <th className="px-2 py-1" title="Stock in hand now; the small number is what is left if this is sold">Avl. Stock</th>}
-              <th className="px-2 py-1">Unit</th><th className="px-2 py-1">Rate</th>
-              <th className="px-2 py-1">Disc %</th><th className="px-2 py-1">GST %</th><th className="px-2 py-1 text-right">Amount</th><th />
-            </tr>
-          </thead>
-          <tbody>
-            {lines.map((l, idx) => (
-              <tr key={idx} className="align-top">
-                <td className="w-44 px-2 py-1">
-                  <select className={inputCls} value={l.productId ?? ''} onChange={(e) => pick(idx, e.target.value)} aria-label="Product">
-                    <option value="">- free text -</option>
-                    {allProducts.filter((p) => p.product.active).map((p) => (
-                      <option key={p.product.id} value={p.product.id}>
-                        {p.product.name}{p.product.sku ? ` (${p.product.sku})` : ''}
-                        {showStock && !p.product.service ? ` - Stock: ${Number(p.stock)}` : ''}
-                      </option>
-                    ))}
-                  </select>
-                </td>
-                <td className="px-2 py-1"><input className={inputCls} value={l.description} onChange={(e) => update(idx, { description: e.target.value })} required aria-label="Description" /></td>
-                <td className="w-24 px-2 py-1"><input className={inputCls} value={l.hsnSac} onChange={(e) => update(idx, { hsnSac: e.target.value })} aria-label="HSN/SAC" /></td>
-                <td className="w-20 px-2 py-1"><input className={inputCls} type="number" step="0.001" min="0.001" value={l.quantity} onChange={(e) => update(idx, { quantity: e.target.value })} required aria-label="Quantity" /></td>
-                {showStock && (
-                  <td className="w-24 px-2 py-1">
-                    <StockInfo pv={l.productId ? byId.get(l.productId) : undefined} used={l.productId ? usedQty.get(l.productId) ?? 0 : 0} />
-                  </td>
-                )}
-                <td className="w-20 px-2 py-1"><input className={inputCls} value={l.unit} onChange={(e) => update(idx, { unit: e.target.value })} aria-label="Unit" /></td>
-                <td className="w-28 px-2 py-1"><input className={inputCls} type="number" step="0.01" min="0" value={l.unitPrice} onChange={(e) => update(idx, { unitPrice: e.target.value })} required aria-label="Rate" /></td>
-                <td className="w-24 px-2 py-1">
-                  <input className={inputCls} type="number" step="0.01" min="0" max="100" placeholder="0" value={l.discount}
-                    onChange={(e) => update(idx, { discount: e.target.value })} aria-label="Discount %" />
-                  {Number(l.discount) > 0 && calcs[idx] && <div className="mt-0.5 text-[11px] text-slate-400">- {inr(calcs[idx].discount)}</div>}
-                </td>
-                <td className="w-24 px-2 py-1">
-                  <select className={inputCls} value={l.taxRate} onChange={(e) => update(idx, { taxRate: e.target.value })} aria-label="GST rate">
-                    {GST_RATES.map((r) => <option key={r} value={r}>{r}%</option>)}
-                  </select>
-                </td>
-                <td className="px-2 py-1 pt-3 text-right tabular-nums">{inr(calcs[idx]?.total)}</td>
-                <td className="px-2 py-1 pt-2">
-                  {lines.length > 1 && (
-                    <button type="button" className="text-rose-500 hover:text-rose-700" title="Remove line" aria-label="Remove line"
-                      onClick={() => setLines((ls) => ls.filter((_, i) => i !== idx))}>&times;</button>
-                  )}
-                </td>
+      {isDesktop ? (
+        <div className="-mx-5 overflow-x-auto">
+          <table className={`w-full ${showStock ? 'min-w-[1020px]' : 'min-w-[920px]'} text-sm`}>
+            <thead>
+              <tr className="text-left text-xs uppercase text-slate-500">
+                <th className="px-2 py-1">Product</th><th className="px-2 py-1">Description</th><th className="px-2 py-1">HSN/SAC</th>
+                <th className="px-2 py-1">Qty</th>
+                {showStock && <th className="px-2 py-1" title="Stock in hand now; the small number is what is left if this is sold">Avl. Stock</th>}
+                <th className="px-2 py-1">Unit</th><th className="px-2 py-1">Rate</th>
+                <th className="px-2 py-1">Disc %</th><th className="px-2 py-1">GST %</th><th className="px-2 py-1 text-right">Amount</th><th />
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {lines.map((l, idx) => {
+                const c = cells(l, idx);
+                return (
+                  <tr key={idx} className="align-top">
+                    <td className="w-44 px-2 py-1">{c.product}</td>
+                    <td className="px-2 py-1">{c.description}</td>
+                    <td className="w-24 px-2 py-1">{c.hsn}</td>
+                    <td className="w-20 px-2 py-1">{c.qty}</td>
+                    {showStock && <td className="w-24 px-2 py-1">{c.stock}</td>}
+                    <td className="w-20 px-2 py-1">{c.unit}</td>
+                    <td className="w-28 px-2 py-1">{c.rate}</td>
+                    <td className="w-24 px-2 py-1">{c.disc}</td>
+                    <td className="w-24 px-2 py-1">{c.gst}</td>
+                    <td className="px-2 py-1 pt-3 text-right tabular-nums">{c.amount}</td>
+                    <td className="px-2 py-1 pt-2">
+                      {lines.length > 1 && (
+                        <button type="button" className="text-rose-500 hover:text-rose-700" title="Remove line" aria-label="Remove line" onClick={() => remove(idx)}>&times;</button>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {lines.map((l, idx) => {
+            const c = cells(l, idx);
+            return (
+              <div key={idx} className="rounded-lg border border-slate-200 bg-slate-50/50 p-3">
+                <LineCardHeader index={idx} amount={c.amount} onRemove={lines.length > 1 ? () => remove(idx) : undefined} />
+                <div className="space-y-2">
+                  <LineCardField label="Product">{c.product}</LineCardField>
+                  <LineCardField label="Description">{c.description}</LineCardField>
+                  <div className="grid grid-cols-2 gap-2">
+                    <LineCardField label="Qty">{c.qty}</LineCardField>
+                    <LineCardField label="Rate">{c.rate}</LineCardField>
+                    <LineCardField label="Disc %">{c.disc}</LineCardField>
+                    <LineCardField label="GST %">{c.gst}</LineCardField>
+                    <LineCardField label="Unit">{c.unit}</LineCardField>
+                    <LineCardField label="HSN/SAC">{c.hsn}</LineCardField>
+                  </div>
+                  {showStock && l.productId && <LineCardField label="Avl. stock">{c.stock}</LineCardField>}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
       <Button variant="secondary" className="mt-3" onClick={() => setLines((ls) => [...ls, blankLine()])}>+ Add line</Button>
     </div>
   );
@@ -216,3 +288,4 @@ export function TaxTotals({ totals, intra }: { totals: ReturnType<typeof calcTot
     </dl>
   );
 }
+

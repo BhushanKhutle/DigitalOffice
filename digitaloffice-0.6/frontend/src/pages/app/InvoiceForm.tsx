@@ -5,7 +5,8 @@ import { api, errorMessage } from '../../lib/api';
 import { useBizPath, useBusiness } from '../../lib/business';
 import { inr, isoDate, num } from '../../lib/format';
 import { BarcodeScanBar } from '../../components/BarcodeScanBar';
-import { discountPctOf } from '../../components/LineItemsEditor';
+import { discountPctOf, LineCardField, LineCardHeader } from '../../components/LineItemsEditor';
+import { useIsDesktop } from '../../lib/useMediaQuery';
 import { calcLinePct, calcTotals } from '../../lib/gst';
 import { GST_RATES, STATES } from '../../lib/states';
 import type { Customer, Invoice, ProductView } from '../../lib/types';
@@ -43,6 +44,7 @@ export default function InvoiceForm() {
   const [lines, setLines] = useState<Line[]>([blankLine()]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const isDesktop = useIsDesktop();
 
   useEffect(() => {
     if (!business) return;
@@ -197,60 +199,108 @@ export default function InvoiceForm() {
 
         <Card title="Items" actions={<Button variant="secondary" onClick={() => setLines((ls) => [...ls, blankLine()])}>+ Add line</Button>}>
           <BarcodeScanBar lookupPath={(c) => biz(`/products/lookup?code=${encodeURIComponent(c)}`)} onProduct={addScanned} />
-          <div className="-mx-5 overflow-x-auto">
-            <table className="w-full min-w-[1000px] text-sm">
-              <thead>
-                <tr className="text-left text-xs uppercase text-slate-500">
-                  <th className="px-2 py-1">Product</th><th className="px-2 py-1">Description</th><th className="px-2 py-1">HSN/SAC</th>
-                  <th className="px-2 py-1">Qty</th>
-                  <th className="px-2 py-1" title="Stock in hand now. The small number shows what will be left after this invoice.">Avl. Stock</th>
-                  <th className="px-2 py-1">Unit</th><th className="px-2 py-1">Rate</th>
-                  <th className="px-2 py-1">Disc %</th><th className="px-2 py-1">GST %</th><th className="px-2 py-1 text-right">Amount</th><th />
-                </tr>
-              </thead>
-              <tbody>
-                {lines.map((l, idx) => (
-                  <tr key={idx} className="align-top">
-                    <td className="px-2 py-1 w-40">
-                      <select className={inputCls} value={l.productId ?? ''} onChange={(e) => pickProduct(idx, e.target.value)}>
-                        <option value="">-</option>
-                        {products.filter((p) => p.product.active).map((p) => {
-                          const out = !p.product.service && Number(p.stock) <= 0;
-                          return (
-                            <option key={p.product.id} value={p.product.id} disabled={out && l.productId !== p.product.id}>
-                              {p.product.name}{p.product.service ? '' : out ? ' (Out of stock)' : ` (Stock: ${num(p.stock, 3)})`}
-                            </option>
-                          );
-                        })}
-                      </select>
-                    </td>
-                    <td className="px-2 py-1"><input className={inputCls} value={l.description} onChange={(e) => updateLine(idx, { description: e.target.value })} required /></td>
-                    <td className="px-2 py-1 w-24"><input className={inputCls} value={l.hsnSac} onChange={(e) => updateLine(idx, { hsnSac: e.target.value })} /></td>
-                    <td className="px-2 py-1 w-20"><input className={inputCls} type="number" step="0.001" min="0.001" value={l.quantity} onChange={(e) => updateLine(idx, { quantity: e.target.value })} required /></td>
-                    <td className="w-24 px-2 py-1"><StockCell pv={l.productId ? productById.get(l.productId) : undefined} used={l.productId ? usedOnInvoice.get(l.productId) ?? 0 : 0} /></td>
-                    <td className="px-2 py-1 w-20"><input className={inputCls} value={l.unit} onChange={(e) => updateLine(idx, { unit: e.target.value })} /></td>
-                    <td className="px-2 py-1 w-28"><input className={inputCls} type="number" step="0.01" min="0" value={l.unitPrice} onChange={(e) => updateLine(idx, { unitPrice: e.target.value })} required /></td>
-                    <td className="px-2 py-1 w-24">
-                      <input className={inputCls} type="number" step="0.01" min="0" max="100" placeholder="0" value={l.discount}
-                        onChange={(e) => updateLine(idx, { discount: e.target.value })} aria-label="Discount %" />
-                      {Number(l.discount) > 0 && calcs[idx] && <div className="mt-0.5 text-[11px] text-slate-400">- {inr(calcs[idx].discount)}</div>}
-                    </td>
-                    <td className="px-2 py-1 w-24">
-                      <select className={inputCls} value={l.taxRate} onChange={(e) => updateLine(idx, { taxRate: e.target.value })}>
-                        {GST_RATES.map((r) => <option key={r} value={r}>{r}%</option>)}
-                      </select>
-                    </td>
-                    <td className="px-2 py-1 pt-3 text-right tabular-nums">{inr(calcs[idx]?.total)}</td>
-                    <td className="px-2 py-1 pt-2">
-                      {lines.length > 1 && (
-                        <button type="button" className="text-rose-500 hover:text-rose-700" title="Remove line" onClick={() => setLines((ls) => ls.filter((_, i) => i !== idx))}>&times;</button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          {(() => {
+            /** Same controls for the desktop table row and the mobile card. */
+            const cells = (l: Line, idx: number) => ({
+              product: (
+                <select className={inputCls} value={l.productId ?? ''} onChange={(e) => pickProduct(idx, e.target.value)} aria-label="Product">
+                  <option value="">-</option>
+                  {products.filter((p) => p.product.active).map((p) => {
+                    const out = !p.product.service && Number(p.stock) <= 0;
+                    return (
+                      <option key={p.product.id} value={p.product.id} disabled={out && l.productId !== p.product.id}>
+                        {p.product.name}{p.product.service ? '' : out ? ' (Out of stock)' : ` (Stock: ${num(p.stock, 3)})`}
+                      </option>
+                    );
+                  })}
+                </select>
+              ),
+              description: <input className={inputCls} value={l.description} onChange={(e) => updateLine(idx, { description: e.target.value })} required aria-label="Description" />,
+              hsn: <input className={inputCls} value={l.hsnSac} inputMode="numeric" onChange={(e) => updateLine(idx, { hsnSac: e.target.value })} aria-label="HSN/SAC" />,
+              qty: <input className={inputCls} type="number" inputMode="decimal" step="0.001" min="0.001" value={l.quantity} onChange={(e) => updateLine(idx, { quantity: e.target.value })} required aria-label="Quantity" />,
+              stock: <StockCell pv={l.productId ? productById.get(l.productId) : undefined} used={l.productId ? usedOnInvoice.get(l.productId) ?? 0 : 0} />,
+              unit: <input className={inputCls} value={l.unit} onChange={(e) => updateLine(idx, { unit: e.target.value })} aria-label="Unit" />,
+              rate: <input className={inputCls} type="number" inputMode="decimal" step="0.01" min="0" value={l.unitPrice} onChange={(e) => updateLine(idx, { unitPrice: e.target.value })} required aria-label="Rate" />,
+              disc: (
+                <>
+                  <input className={inputCls} type="number" inputMode="decimal" step="0.01" min="0" max="100" placeholder="0" value={l.discount}
+                    onChange={(e) => updateLine(idx, { discount: e.target.value })} aria-label="Discount %" />
+                  {Number(l.discount) > 0 && calcs[idx] && <div className="mt-0.5 text-[11px] text-slate-400">- {inr(calcs[idx].discount)}</div>}
+                </>
+              ),
+              gst: (
+                <select className={inputCls} value={l.taxRate} onChange={(e) => updateLine(idx, { taxRate: e.target.value })} aria-label="GST rate">
+                  {GST_RATES.map((r) => <option key={r} value={r}>{r}%</option>)}
+                </select>
+              ),
+            });
+            const remove = (idx: number) => setLines((ls) => ls.filter((_, i) => i !== idx));
+
+            return isDesktop ? (
+              <div className="-mx-5 overflow-x-auto">
+                <table className="w-full min-w-[1000px] text-sm">
+                  <thead>
+                    <tr className="text-left text-xs uppercase text-slate-500">
+                      <th className="px-2 py-1">Product</th><th className="px-2 py-1">Description</th><th className="px-2 py-1">HSN/SAC</th>
+                      <th className="px-2 py-1">Qty</th>
+                      <th className="px-2 py-1" title="Stock in hand now. The small number shows what will be left after this invoice.">Avl. Stock</th>
+                      <th className="px-2 py-1">Unit</th><th className="px-2 py-1">Rate</th>
+                      <th className="px-2 py-1">Disc %</th><th className="px-2 py-1">GST %</th><th className="px-2 py-1 text-right">Amount</th><th />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {lines.map((l, idx) => {
+                      const c = cells(l, idx);
+                      return (
+                        <tr key={idx} className="align-top">
+                          <td className="px-2 py-1 w-40">{c.product}</td>
+                          <td className="px-2 py-1">{c.description}</td>
+                          <td className="px-2 py-1 w-24">{c.hsn}</td>
+                          <td className="px-2 py-1 w-20">{c.qty}</td>
+                          <td className="w-24 px-2 py-1">{c.stock}</td>
+                          <td className="px-2 py-1 w-20">{c.unit}</td>
+                          <td className="px-2 py-1 w-28">{c.rate}</td>
+                          <td className="px-2 py-1 w-24">{c.disc}</td>
+                          <td className="px-2 py-1 w-24">{c.gst}</td>
+                          <td className="px-2 py-1 pt-3 text-right tabular-nums">{inr(calcs[idx]?.total)}</td>
+                          <td className="px-2 py-1 pt-2">
+                            {lines.length > 1 && (
+                              <button type="button" className="text-rose-500 hover:text-rose-700" title="Remove line" aria-label="Remove line" onClick={() => remove(idx)}>&times;</button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {lines.map((l, idx) => {
+                  const c = cells(l, idx);
+                  return (
+                    <div key={idx} className="rounded-lg border border-slate-200 bg-slate-50/50 p-3">
+                      <LineCardHeader index={idx} amount={inr(calcs[idx]?.total)} onRemove={lines.length > 1 ? () => remove(idx) : undefined} />
+                      <div className="space-y-2">
+                        <LineCardField label="Product">{c.product}</LineCardField>
+                        <LineCardField label="Description">{c.description}</LineCardField>
+                        <div className="grid grid-cols-2 gap-2">
+                          <LineCardField label="Qty">{c.qty}</LineCardField>
+                          <LineCardField label="Avl. stock">{c.stock}</LineCardField>
+                          <LineCardField label="Rate">{c.rate}</LineCardField>
+                          <LineCardField label="Disc %">{c.disc}</LineCardField>
+                          <LineCardField label="GST %">{c.gst}</LineCardField>
+                          <LineCardField label="Unit">{c.unit}</LineCardField>
+                          <LineCardField label="HSN/SAC" className="col-span-2">{c.hsn}</LineCardField>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+                <Button variant="secondary" onClick={() => setLines((ls) => [...ls, blankLine()])}>+ Add line</Button>
+              </div>
+            );
+          })()}
 
           {shortLines.length > 0 && (
             <div className="mt-3 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
@@ -278,7 +328,7 @@ export default function InvoiceForm() {
 
         <div className="flex justify-end gap-2">
           <Button variant="secondary" onClick={() => navigate('/app/invoices')}>Cancel</Button>
-          <Button type="submit" disabled={busy || !business?.stateCode || shortLines.length > 0}
+          <Button type="submit" loading={busy} disabled={!business?.stateCode || shortLines.length > 0}
             title={shortLines.length > 0 ? 'Not enough stock for one or more items' : undefined}>
             {busy ? 'Saving...' : 'Save & issue invoice'}
           </Button>
@@ -314,3 +364,4 @@ function Row({ label, value }: { label: string; value: number }) {
     </div>
   );
 }
+
