@@ -1,4 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { useDialogs } from '../../components/Dialog';
+import { useToast } from '../../components/Toast';
 import { Alert, Badge, Button, Card, Field, inputCls, PageHeader, Spinner, Td, Th } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
@@ -24,7 +26,9 @@ export default function Team() {
   const [email, setEmail] = useState('');
   const [newRole, setNewRole] = useState<Role>('STAFF');
   const [error, setError] = useState('');
-  const [msg, setMsg] = useState('');
+  const [msg, setMsg] = useState(''); // invite result: stays on the page (it explains what happens next)
+  const toast = useToast();
+  const dialogs = useDialogs();
 
   const load = () => api<{ members: Member[]; invites: Invite[] }>(biz('/members')).then(setData).catch((e) => setError(errorMessage(e)));
   useEffect(() => {
@@ -37,7 +41,7 @@ export default function Team() {
     setMsg('');
     try {
       await fn();
-      setMsg(ok);
+      toast.success(ok);
       load();
     } catch (e) {
       setError(errorMessage(e));
@@ -141,7 +145,12 @@ export default function Team() {
                           <Td right>
                             {canManage && !self && (isOwner || m.role !== 'OWNER') && (
                               <button className="text-xs text-rose-600 hover:underline"
-                                onClick={() => confirm(`Remove ${m.email} from this business?`) && run(() => api(biz(`/members/${m.id}`), { method: 'DELETE' }), 'Member removed.')}>
+                                onClick={async () => {
+                                  if (await dialogs.confirm({ title: `Remove ${m.name || m.email}?`, message: `${m.email} will lose access to ${business?.name ?? 'this business'} immediately.`,
+                                    confirmLabel: 'Remove member', danger: true })) {
+                                    run(() => api(biz(`/members/${m.id}`), { method: 'DELETE' }), 'Member removed.');
+                                  }
+                                }}>
                                 Remove
                               </button>
                             )}

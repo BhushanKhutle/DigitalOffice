@@ -1,5 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import * as XLSX from 'xlsx';
+import { useDialogs } from '../../components/Dialog';
+import { useToast } from '../../components/Toast';
 import { Alert, Button, Card, Field, inputCls, PageHeader, Td, Th } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
 import { useBizPath, useBusiness } from '../../lib/business';
@@ -17,6 +19,8 @@ export default function Finance() {
   const [summary, setSummary] = useState<FinanceSummary | null>(null);
   const [categories, setCategories] = useState<string[]>([]);
   const [error, setError] = useState('');
+  const dialogs = useDialogs();
+  const toast = useToast();
 
   const [sale, setSale] = useState({ saleDate: isoDate(), amount: '', paymentMode: 'CASH', description: '' });
   const [exp, setExp] = useState({ expenseDate: isoDate(), amount: '', paymentMode: 'CASH', category: '', description: '' });
@@ -54,6 +58,7 @@ export default function Finance() {
     setError('');
     try {
       await api(biz('/finance/sales'), { method: 'POST', body: { ...sale, amount: Number(sale.amount) } });
+      toast.success(`Sale of ${inr(Number(sale.amount))} added`);
       setSale((s) => ({ ...s, amount: '', description: '' }));
       load();
     } catch (err) {
@@ -66,6 +71,7 @@ export default function Finance() {
     setError('');
     try {
       await api(biz('/finance/expenses'), { method: 'POST', body: { ...exp, amount: Number(exp.amount) } });
+      toast.success(`Expense of ${inr(Number(exp.amount))} added`);
       setExp((s) => ({ ...s, amount: '', description: '' }));
       load();
     } catch (err) {
@@ -74,9 +80,13 @@ export default function Finance() {
   };
 
   const remove = async (kind: 'sales' | 'expenses', id: number) => {
-    if (!confirm('Delete this entry?')) return;
+    if (!(await dialogs.confirm({
+      title: kind === 'sales' ? 'Delete this sale?' : 'Delete this expense?',
+      message: 'The entry is removed from the cash book and totals.', confirmLabel: 'Delete', danger: true,
+    }))) return;
     try {
       await api(biz(`/finance/${kind}/${id}`), { method: 'DELETE' });
+      toast.success('Entry deleted');
       load();
     } catch (err) {
       setError(errorMessage(err));
@@ -207,7 +217,7 @@ function EntryTable({ rows, onDelete }: {
               <Td>{r.text}</Td>
               <Td>{r.mode}</Td>
               <Td right>{inr(r.amount)}</Td>
-              <Td right>{onDelete && <button className="no-print text-xs text-rose-500 hover:underline" onClick={() => onDelete(r.id)}>Delete</button>}</Td>
+              <Td right>{onDelete && <button type="button" className="no-print text-xs text-rose-600 hover:underline" aria-label={`Delete entry of ${displayDate(r.date)}`} onClick={() => onDelete(r.id)}>Delete</button>}</Td>
             </tr>
           ))}
           {rows.length === 0 && <tr><Td className="text-slate-400">No entries in this period.</Td></tr>}

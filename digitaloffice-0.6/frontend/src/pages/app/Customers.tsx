@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { ImportDialog, type ImportColumn } from '../../components/ImportDialog';
 import { Pager, usePaged } from '../../components/Pager';
-import { Alert, Button, Card, Field, inputCls, PageHeader, Td, Th } from '../../components/ui';
+import { useToast } from '../../components/Toast';
+import { Alert, Button, Card, EmptyState, Field, inputCls, PageHeader, SkeletonRows, Td, Th } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
 import { useBizPath, useBusiness } from '../../lib/business';
 import { exportSheets } from '../../lib/exporting';
@@ -29,8 +30,10 @@ export default function Customers() {
   const [error, setError] = useState('');
   const [q, setQ] = useState('');
   const [importing, setImporting] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const toast = useToast();
 
-  const load = () => api<Customer[]>(biz('/customers')).then(setList).catch((e) => setError(errorMessage(e)));
+  const load = () => api<Customer[]>(biz('/customers')).then(setList).catch((e) => setError(errorMessage(e))).finally(() => setLoaded(true));
   useEffect(() => {
     if (business) load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -44,6 +47,7 @@ export default function Customers() {
     try {
       if (editId) await api(biz(`/customers/${editId}`), { method: 'PUT', body: form });
       else await api(biz('/customers'), { method: 'POST', body: form });
+      toast.success(editId ? `${form.name} updated` : `${form.name} added`);
       setForm(empty);
       setEditId(null);
       load();
@@ -127,18 +131,25 @@ export default function Customers() {
         }>
           <div className="-m-5 overflow-x-auto">
             <table className="w-full">
-              <thead><tr><Th>Name</Th><Th>GSTIN</Th><Th>State</Th><Th>Phone</Th><Th /></tr></thead>
+              <thead className="sticky top-0 bg-white"><tr><Th>Name</Th><Th>GSTIN</Th><Th>State</Th><Th>Phone</Th><Th /></tr></thead>
               <tbody>
+                {!loaded && <SkeletonRows cols={5} />}
                 {paged.slice.map((c) => (
                   <tr key={c.id} className="hover:bg-slate-50">
                     <Td className="font-medium">{c.name}</Td>
                     <Td>{c.gstin}</Td>
                     <Td>{stateName(c.stateCode)}</Td>
                     <Td>{c.phone}</Td>
-                    <Td right><button className="text-xs text-indigo-600 hover:underline" onClick={() => edit(c)}>Edit</button></Td>
+                    <Td right><button type="button" className="text-xs font-medium text-indigo-600 hover:underline" aria-label={`Edit ${c.name}`} onClick={() => edit(c)}>Edit</button></Td>
                   </tr>
                 ))}
-                {filtered.length === 0 && <tr><Td className="text-slate-400">No customers found.</Td></tr>}
+                {loaded && filtered.length === 0 && (
+                  <tr><td colSpan={5}>
+                    {list.length === 0
+                      ? <EmptyState icon="users" title="No customers yet" text="Add a customer with the form, or import your customer list from Excel." />
+                      : <p className="px-3 py-6 text-center text-sm text-slate-400">No customers match "{q}".</p>}
+                  </td></tr>
+                )}
               </tbody>
             </table>
             <Pager {...paged} />

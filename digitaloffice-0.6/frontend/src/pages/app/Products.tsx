@@ -1,7 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { ImportDialog, type ImportColumn } from '../../components/ImportDialog';
 import { Pager, usePaged } from '../../components/Pager';
-import { Alert, Badge, Button, Card, Field, inputCls, PageHeader, Td, Th } from '../../components/ui';
+import { useDialogs } from '../../components/Dialog';
+import { useToast } from '../../components/Toast';
+import { Alert, Badge, Button, Card, EmptyState, Field, inputCls, PageHeader, SkeletonRows, Td, Th } from '../../components/ui';
 import { api, ApiError, errorMessage } from '../../lib/api';
 import { useBizPath, useBusiness } from '../../lib/business';
 import { exportSheets } from '../../lib/exporting';
@@ -50,8 +52,12 @@ export default function Products() {
   const [catFilter, setCatFilter] = useState('');
   const [lowOnly, setLowOnly] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const dialogs = useDialogs();
+  const toast = useToast();
 
-  const load = () => api<ProductView[]>(biz('/products')).then(setList).catch((e) => setError(errorMessage(e)));
+  const load = () => api<ProductView[]>(biz('/products')).then(setList).catch((e) => setError(errorMessage(e))).finally(() => setLoaded(true));
   const loadCategories = () => api<ProductCategory[]>(biz('/product-categories')).then(setCategories).catch(() => undefined);
   useEffect(() => {
     if (!business) return;
@@ -61,8 +67,8 @@ export default function Products() {
   }, [business?.id]);
 
   const addCategory = async () => {
-    const name = prompt('New category name');
-    if (!name?.trim()) return;
+    const name = await dialogs.prompt({ title: 'New category', label: 'Category name', placeholder: 'e.g. Lighting', maxLength: 100, confirmLabel: 'Add category' });
+    if (!name) return;
     try {
       const c = await api<ProductCategory>(biz('/product-categories'), { method: 'POST', body: { name } });
       await loadCategories();
@@ -92,15 +98,19 @@ export default function Products() {
       openingStock: form.openingStock ? Number(form.openingStock) : null,
       categoryId: form.categoryId ? Number(form.categoryId) : null,
     };
+    setSaving(true);
     try {
       if (editId) await api(biz(`/products/${editId}`), { method: 'PUT', body });
       else await api(biz('/products'), { method: 'POST', body });
+      toast.success(editId ? `${form.name} updated` : `${form.name} added`);
       setForm(emptyProduct);
       setEditId(null);
       setShowForm(false);
       load();
     } catch (err) {
       setError(errorMessage(err));
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -128,16 +138,23 @@ export default function Products() {
         },
       });
       setMove((m) => ({ ...m, quantity: '', note: '' }));
+      toast.success(overrideReason ? 'Stock recorded with owner override' : 'Stock movement recorded');
       load();
       loadHistory(selected);
     } catch (err) {
       // 409 = would make stock negative. Owners may override with a mandatory reason.
       if (err instanceof ApiError && err.status === 409 && isOwner && !overrideReason) {
-        const reason = prompt(`${err.message}\n\nOwner override: enter the reason to allow negative stock (recorded in history):`);
-        if (reason && reason.trim().length >= 5) {
-          return recordMove(e, reason.trim());
-        }
-        setError(reason ? 'Override reason must be at least 5 characters.' : err.message);
+        const reason = await dialogs.prompt({
+          title: 'Stock would go below zero',
+          message: <><p>{err.message}</p><p className="mt-2">As the owner you can allow it. The reason is saved in the stock history and the audit log.</p></>,
+          label: 'Reason for the override',
+          placeholder: 'e.g. physical count found items missing',
+          minLength: 5,
+          confirmLabel: 'Allow negative stock',
+          danger: true,
+        });
+        if (reason) return recordMove(e, reason);
+        setError(err.message);
         return;
       }
       setError(errorMessage(err));
@@ -223,7 +240,7 @@ export default function Products() {
                 This is a service (no stock)
               </label>
             </div>
-            <div className="mt-4 flex justify-end"><Button type="submit">{editId ? 'Save product' : 'Create product'}</Button></div>
+            <div className="mt-4 flex justify-end"><Button type="submit" loading={saving}>{editId ? 'Save product' : 'Create product'}</Button></div>
           </Card>
         </form>
       )}
@@ -241,8 +258,9 @@ export default function Products() {
         }>
           <div className="-m-5 overflow-x-auto">
             <table className="w-full">
-              <thead><tr><Th>Product</Th><Th right>Price</Th><Th right>GST</Th><Th right>Stock</Th><Th /></tr></thead>
+              <thead className="sticky top-0 bg-white"><tr><Th>Product</Th><Th right>Price</Th><Th right>GST</Th><Th right>Stock</Th><Th /></tr></thead>
               <tbody>
+                {!loaded && <SkeletonRows cols={5} />}
                 {paged.slice.map(({ product: p, stock, lowStock }) => (
                   <tr key={p.id} className={`cursor-pointer hover:bg-slate-50 ${selected?.id === p.id ? 'bg-indigo-50' : ''}`} onClick={() => loadHistory(p)}>
                     <Td>
@@ -262,7 +280,14 @@ export default function Products() {
                     </Td>
                   </tr>
                 ))}
-                {filtered.length === 0 && <tr><Td className="text-slate-400">No products found.</Td></tr>}
+                {loaded && filtered.length === 0 && (
+                  <tr><td colSpan={5}>
+                    {list.length === 0 ? (
+                      <EmptyState icon="box" title="No products yet" text="Add products one by one or import them from Excel. Stock is kept as a ledger of movements."
+                        action={<Button onClick={() => { setShowForm(true); setEditId(null); setForm(emptyProduct); }}>Add product</Button>} />
+                    ) : <p className="px-3 py-6 text-center text-sm text-slate-400">No products match these filters.</p>}
+                  </td></tr>
+                )}
               </tbody>
             </table>
             <Pager {...paged} />

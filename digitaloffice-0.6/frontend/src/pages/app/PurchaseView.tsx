@@ -1,7 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { TaxDocumentPrint } from '../../components/TaxDocumentPrint';
-import { Alert, Badge, Button, Card, Field, inputCls, Spinner } from '../../components/ui';
+import { useDialogs } from '../../components/Dialog';
+import { useToast } from '../../components/Toast';
+import { Alert, Button, Card, Field, inputCls, Spinner, StatusBadge } from '../../components/ui';
 import { api, ApiError, errorMessage } from '../../lib/api';
 import { useBizPath, useBusiness } from '../../lib/business';
 import { inr, isoDate } from '../../lib/format';
@@ -16,6 +18,9 @@ export default function PurchaseView() {
   const [supplier, setSupplier] = useState<SupplierView | null>(null);
   const [error, setError] = useState('');
   const [pay, setPay] = useState({ amount: '', mode: 'BANK', paidOn: isoDate(), reference: '' });
+  const [saving, setSaving] = useState(false);
+  const dialogs = useDialogs();
+  const toast = useToast();
 
   useEffect(() => {
     if (!business || !id) return;
@@ -29,25 +34,37 @@ export default function PurchaseView() {
   const recordPayment = async (e: FormEvent) => {
     e.preventDefault();
     setError('');
+    setSaving(true);
     try {
       setP(await api<Purchase>(biz(`/purchases/${id}/payments`), { method: 'POST', body: { ...pay, amount: Number(pay.amount) } }));
+      toast.success(`Payment of ${inr(Number(pay.amount))} recorded`);
       setPay((x) => ({ ...x, amount: '', reference: '' }));
     } catch (err) {
       setError(errorMessage(err));
+    } finally {
+      setSaving(false);
     }
   };
 
   const cancel = async (overrideReason?: string) => {
-    if (!overrideReason && !confirm('Cancel this purchase? Stock added by it will be reversed.')) return;
+    if (!overrideReason && !(await dialogs.confirm({
+      title: 'Cancel this purchase?', message: 'The bill is kept as cancelled and the stock it added is reversed.',
+      confirmLabel: 'Cancel purchase', cancelLabel: 'Keep purchase', danger: true,
+    }))) return;
     setError('');
     try {
       setP(await api<Purchase>(biz(`/purchases/${id}/cancel`), { method: 'POST', body: { overrideReason: overrideReason ?? null } }));
+      toast.success('Purchase cancelled');
     } catch (err) {
       // 409 = reversing the stock would make it negative (goods already sold). Owner may override with a reason.
       if (err instanceof ApiError && err.status === 409 && isOwner && !overrideReason) {
-        const reason = prompt(`${err.message}\n\nOwner override: enter the reason to allow negative stock (recorded in history):`);
-        if (reason && reason.trim().length >= 5) return cancel(reason.trim());
-        setError(reason ? 'Override reason must be at least 5 characters.' : err.message);
+        const reason = await dialogs.prompt({
+          title: 'Stock would go below zero',
+          message: <><p>{err.message}</p><p className="mt-2">As the owner you can allow it. The reason is saved in the stock history and the audit log.</p></>,
+          label: 'Reason for the override', minLength: 5, confirmLabel: 'Cancel with override', danger: true,
+        });
+        if (reason) return cancel(reason);
+        setError(err.message);
         return;
       }
       setError(errorMessage(err));
@@ -96,7 +113,7 @@ export default function PurchaseView() {
         <div className="no-print space-y-6">
           <Card title="Payment">
             <div className="space-y-2 text-sm">
-              <div className="flex justify-between"><span>Status</span>{active ? <Badge tone={paymentTone(p.paymentStatus)}>{p.paymentStatus}</Badge> : <Badge>CANCELLED</Badge>}</div>
+              <div className="flex justify-between"><span>Status</span>{active ? <StatusBadge status={p.paymentStatus} tone={paymentTone(p.paymentStatus)} /> : <StatusBadge status="CANCELLED" />}</div>
               <div className="flex justify-between"><span>Paid</span><span>{inr(p.amountPaid)}</span></div>
               <div className="flex justify-between font-medium"><span>Outstanding</span><span>{inr(outstanding)}</span></div>
             </div>
@@ -112,7 +129,7 @@ export default function PurchaseView() {
                 </Field>
                 <Field label="Date"><input className={inputCls} type="date" value={pay.paidOn} onChange={(e) => setPay((x) => ({ ...x, paidOn: e.target.value }))} /></Field>
                 <Field label="Reference"><input className={inputCls} value={pay.reference} onChange={(e) => setPay((x) => ({ ...x, reference: e.target.value }))} placeholder="UTR / cheque no." /></Field>
-                <Button type="submit" className="w-full">Save payment</Button>
+                <Button type="submit" className="w-full" loading={saving}>Save payment</Button>
                 <button type="button" className="w-full text-xs text-indigo-600 hover:underline" onClick={() => setPay((x) => ({ ...x, amount: outstanding.toFixed(2) }))}>Fill full outstanding</button>
               </form>
             </Card>

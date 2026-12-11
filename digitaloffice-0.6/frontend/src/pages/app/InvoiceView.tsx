@@ -1,8 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { CreditNoteDialog } from '../../components/CreditNoteDialog';
+import { useDialogs } from '../../components/Dialog';
+import { useToast } from '../../components/Toast';
 import { TaxDocumentPrint } from '../../components/TaxDocumentPrint';
-import { Alert, Badge, Button, Card, Field, inputCls } from '../../components/ui';
+import { Alert, Badge, Button, Card, Field, inputCls, Spinner, StatusBadge } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
 import { useBizPath, useBusiness } from '../../lib/business';
 import { inr, isoDate } from '../../lib/format';
@@ -19,6 +21,9 @@ export default function InvoiceView() {
   const [pay, setPay] = useState({ amount: '', mode: 'UPI', paidOn: isoDate(), reference: '' });
   const [crediting, setCrediting] = useState(false);
   const [creditNotes, setCreditNotes] = useState<InvoiceSummary[]>([]);
+  const [saving, setSaving] = useState(false);
+  const dialogs = useDialogs();
+  const toast = useToast();
 
   useEffect(() => {
     if (!business || !id) return;
@@ -38,13 +43,22 @@ export default function InvoiceView() {
     }
   };
 
-  const recordPayment = (e: FormEvent) => {
+  const recordPayment = async (e: FormEvent) => {
     e.preventDefault();
-    act(() => api<Invoice>(biz(`/invoices/${id}/payments`), { method: 'POST', body: { ...pay, amount: Number(pay.amount) } }))
-      .then(() => setPay((p) => ({ ...p, amount: '', reference: '' })));
+    setError('');
+    setSaving(true);
+    try {
+      setInv(await api<Invoice>(biz(`/invoices/${id}/payments`), { method: 'POST', body: { ...pay, amount: Number(pay.amount) } }));
+      toast.success(`Payment of ${inr(Number(pay.amount))} recorded`);
+      setPay((p) => ({ ...p, amount: '', reference: '' }));
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setSaving(false);
+    }
   };
 
-  if (!inv) return error ? <Alert>{error}</Alert> : null;
+  if (!inv) return error ? <Alert>{error}</Alert> : <Spinner label="Loading invoice..." />;
 
   const isTax = inv.invoiceType === 'TAX_INVOICE';
   const active = inv.status !== 'CANCELLED';
@@ -65,8 +79,12 @@ export default function InvoiceView() {
             <Button variant="secondary" onClick={() => setCrediting(true)}>Credit note</Button>
           )}
           {isTax && active && isManager && Number(inv.amountPaid) === 0 && credited === 0 && (
-            <Button variant="danger" onClick={() => confirm('Cancel this invoice? Stock will be restored.') &&
-              act(() => api<Invoice>(biz(`/invoices/${inv.id}/cancel`), { method: 'POST' }))}>
+            <Button variant="danger" onClick={async () => {
+              if (await dialogs.confirm({ title: `Cancel ${inv.invoiceNumber}?`, message: 'The invoice is kept as cancelled and its stock is restored. This cannot be undone.',
+                confirmLabel: 'Cancel invoice', cancelLabel: 'Keep invoice', danger: true })) {
+                act(() => api<Invoice>(biz(`/invoices/${inv.id}/cancel`), { method: 'POST' }));
+              }
+            }}>
               Cancel invoice
             </Button>
           )}
@@ -110,8 +128,8 @@ export default function InvoiceView() {
         <div className="no-print space-y-6">
           <Card title="Status">
             <div className="space-y-2 text-sm">
-              <div className="flex justify-between"><span>Document</span><Badge tone={active ? 'indigo' : 'slate'}>{inv.status}</Badge></div>
-              {isTax && <div className="flex justify-between"><span>Payment</span><Badge tone={paymentTone(inv.paymentStatus)}>{inv.paymentStatus}</Badge></div>}
+              <div className="flex justify-between"><span>Document</span><StatusBadge status={inv.status} /></div>
+              {isTax && <div className="flex justify-between"><span>Payment</span><StatusBadge status={inv.paymentStatus} tone={paymentTone(inv.paymentStatus)} /></div>}
               {isTax && <div className="flex justify-between"><span>Paid</span><span className="tabular-nums">{inr(inv.amountPaid)}</span></div>}
               {isTax && credited > 0 && (
                 <div className="flex justify-between">
@@ -148,7 +166,7 @@ export default function InvoiceView() {
                 </Field>
                 <Field label="Date"><input className={inputCls} type="date" value={pay.paidOn} onChange={(e) => setPay((p) => ({ ...p, paidOn: e.target.value }))} /></Field>
                 <Field label="Reference"><input className={inputCls} value={pay.reference} onChange={(e) => setPay((p) => ({ ...p, reference: e.target.value }))} placeholder="UPI ref / cheque no." /></Field>
-                <Button type="submit" className="w-full">Save payment</Button>
+                <Button type="submit" className="w-full" loading={saving}>Save payment</Button>
                 <button type="button" className="w-full text-xs text-indigo-600 hover:underline" onClick={() => setPay((p) => ({ ...p, amount: outstanding.toFixed(2) }))}>
                   Fill full outstanding
                 </button>

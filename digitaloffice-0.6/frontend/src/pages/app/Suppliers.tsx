@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { Pager, usePaged } from '../../components/Pager';
-import { Alert, Button, Card, Field, inputCls, PageHeader, Spinner, Td, Th } from '../../components/ui';
+import { useToast } from '../../components/Toast';
+import { Alert, Button, Card, EmptyState, Field, inputCls, PageHeader, SkeletonRows, Td, Th } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
 import { useBizPath, useBusiness } from '../../lib/business';
 import { exportSheets } from '../../lib/exporting';
@@ -19,13 +20,13 @@ export default function Suppliers() {
   const [form, setForm] = useState<Form>(empty);
   const [editId, setEditId] = useState<number | null>(null);
   const [error, setError] = useState('');
-  const [msg, setMsg] = useState('');
   const [q, setQ] = useState('');
   const [selected, setSelected] = useState<SupplierView | null>(null);
   const [history, setHistory] = useState<PurchaseSummary[]>([]);
   const [payments, setPayments] = useState<{ id: number; amount: number; paidOn: string; mode: string; reference?: string }[]>([]);
+  const toast = useToast();
 
-  const load = () => api<SupplierView[]>(biz('/suppliers')).then(setList).catch((e) => setError(errorMessage(e)));
+  const load = () => api<SupplierView[]>(biz('/suppliers')).then(setList).catch((e) => { setList((l) => l ?? []); setError(errorMessage(e)); });
   useEffect(() => {
     if (business) load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -36,11 +37,10 @@ export default function Suppliers() {
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setError('');
-    setMsg('');
     try {
       if (editId) await api(biz(`/suppliers/${editId}`), { method: 'PUT', body: form });
       else await api(biz('/suppliers'), { method: 'POST', body: form });
-      setMsg(editId ? 'Supplier updated.' : 'Supplier added.');
+      toast.success(editId ? `${form.name} updated` : `${form.name} added`);
       setForm(empty);
       setEditId(null);
       load();
@@ -86,7 +86,6 @@ export default function Suppliers() {
         }
       />
       {error && <Alert>{error}</Alert>}
-      {msg && <Alert kind="success">{msg}</Alert>}
       <div className="grid gap-6 lg:grid-cols-3">
         <form onSubmit={submit}>
           <Card title={editId ? 'Edit supplier' : 'Add supplier'}>
@@ -119,11 +118,12 @@ export default function Suppliers() {
           <Card title={`${filtered.length} suppliers`} actions={
             <input className="rounded-md border border-slate-300 px-2 py-1 text-sm" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} />
           }>
-            {list === null ? <Spinner /> : (
-              <div className="-m-5 overflow-x-auto">
+            {(
+              <div className="-m-5 overflow-x-auto" aria-busy={list === null}>
                 <table className="w-full">
-                  <thead><tr><Th>Name</Th><Th>GSTIN</Th><Th>State</Th>{canViewFinancials && <><Th right>Purchases</Th><Th right>Outstanding</Th></>}<Th /></tr></thead>
+                  <thead className="sticky top-0 bg-white"><tr><Th>Name</Th><Th>GSTIN</Th><Th>State</Th>{canViewFinancials && <><Th right>Purchases</Th><Th right>Outstanding</Th></>}<Th /></tr></thead>
                   <tbody>
+                    {list === null && <SkeletonRows cols={canViewFinancials ? 6 : 4} />}
                     {paged.slice.map((s) => (
                       <tr key={s.supplier.id} className={`cursor-pointer hover:bg-slate-50 ${selected?.supplier.id === s.supplier.id ? 'bg-indigo-50' : ''}`} onClick={() => open(s)}>
                         <Td className="font-medium">{s.supplier.name}</Td>
@@ -133,10 +133,17 @@ export default function Suppliers() {
                           <Td right>{inr(s.totalPurchases ?? 0)}</Td>
                           <Td right className={Number(s.outstanding ?? 0) > 0 ? 'font-semibold text-rose-600' : ''}>{inr(s.outstanding ?? 0)}</Td>
                         </>}
-                        <Td right><button className="text-xs text-indigo-600 hover:underline" onClick={(e) => { e.stopPropagation(); edit(s.supplier); }}>Edit</button></Td>
+                        <Td right><button type="button" className="text-xs font-medium text-indigo-600 hover:underline" aria-label={`Edit ${s.supplier.name}`}
+                          onClick={(e) => { e.stopPropagation(); edit(s.supplier); }}>Edit</button></Td>
                       </tr>
                     ))}
-                    {filtered.length === 0 && <tr><Td className="text-slate-400">No suppliers yet.</Td></tr>}
+                    {list !== null && filtered.length === 0 && (
+                      <tr><td colSpan={canViewFinancials ? 6 : 4}>
+                        {list.length === 0
+                          ? <EmptyState icon="truck" title="No suppliers yet" text="Add your suppliers with the form to record purchase bills against them." />
+                          : <p className="px-3 py-6 text-center text-sm text-slate-400">No suppliers match "{q}".</p>}
+                      </td></tr>
+                    )}
                   </tbody>
                 </table>
                 <Pager {...paged} />
