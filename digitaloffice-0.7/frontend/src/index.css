@@ -1,0 +1,54 @@
+@import "tailwindcss";
+
+html, body, #root { height: 100%; }
+body { @apply bg-slate-50 text-slate-800 antialiased; font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+
+/* UI/UX U1: no spinner arrows in number inputs (they eat space in qty / rate columns; typing + arrow keys still work) */
+input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
+
+/* Respect "reduce motion" system setting */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}
+
+/* ---------- Writer page (A4) ---------- */
+.do-page {
+  width: 210mm;
+  min-height: 297mm;
+  background: white;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.12), 0 4px 16px rgb(0 0 0 / 0.06);
+  margin: 24px auto;
+}
+.do-page .ProseMirror { outline: none; min-height: 240mm; font-size: 11pt; line-height: 1.5; }
+.do-page .ProseMirror p { margin: 0 0 6pt; }
+.do-page .ProseMirror h1 { font-size: 20pt; font-weight: 700; margin: 12pt 0 6pt; }
+.do-page .ProseMirror h2 { font-size: 16pt; font-weight: 700; margin: 10pt 0 6pt; }
+.do-page .ProseMirror h3 { font-size: 13pt; font-weight: 700; margin: 8pt 0 4pt; }
+.do-page .ProseMirror ul { list-style: disc; padding-left: 24px; margin: 0 0 6pt; }
+.do-page .ProseMirror ol { list-style: decimal; padding-left: 24px; margin: 0 0 6pt; }
+.do-page .ProseMirror blockquote { border-left: 3px solid #cbd5e1; padding-left: 12px; color: #475569; }
+.do-page .ProseMirror a { color: #4f46e5; text-decoration: underline; }
+.do-page .ProseMirror img { max-width: 100%; height: auto; }
+.do-page .ProseMirror img.ProseMirror-selectednode { outline: 2px solid #6366f1; }
+.do-page .ProseMirror table { border-collapse: collapse; width: 100%; margin: 6pt 0; table-layout: fixed; }
+.do-page .ProseMirror td, .do-page .ProseMirror th { border: 1px solid #94a3b8; padding: 4px 6px; vertical-align: top; position: relative; }
+.do-page .ProseMirror th { background: #f1f5f9; font-weight: 600; }
+.do-page .ProseMirror .selectedCell:after { content: ""; position: absolute; inset: 0; background: rgb(99 102 241 / 0.15); pointer-events: none; }
+.do-page .ProseMirror .column-resize-handle { position: absolute; right: -2px; top: 0; bottom: 0; width: 4px; background: #6366f1; pointer-events: none; }
+.do-page .ProseMirror pre { background: #0f172a; color: #e2e8f0; padding: 8px 12px; border-radius: 6px; font-family: ui-monospace, Consolas, monospace; }
+.do-page .ProseMirror hr { border-top: 1px solid #cbd5e1; margin: 12pt 0; }
+
+/* ---------- Print: only .print-area is printed ---------- */
+@media print {
+  @page { margin: 0; }
+  /* keep the coloured table header / total bar when printing or saving as PDF */
+  .print-area, .print-area * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .print-area tr { break-inside: avoid; }
+  body { background: white; }
+  body * { visibility: hidden; }
+  .print-area, .print-area * { visibility: visible; }
+  .print-area { position: absolute; left: 0; top: 0; width: 100%; margin: 0 !important; box-shadow: none !important; }
+  .no-print { display: none !important; }
+}
