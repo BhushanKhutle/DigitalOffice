@@ -95,10 +95,10 @@ export function DocumentLayoutSettings() {
       {msg && <div className="mt-4"><Alert kind={msg.kind}>{msg.text}</Alert></div>}
       {!isManager && <div className="mt-4"><Alert kind="info">Only an owner or admin can change the document layout.</Alert></div>}
 
-      <div className="mt-4 grid gap-6 2xl:grid-cols-[380px_1fr]">
+      <div className="mt-4 grid min-w-0 gap-6 2xl:grid-cols-[minmax(0,380px)_minmax(0,1fr)]">
         <div className="space-y-6">
           <Card title="Logo">
-            <div className="flex items-center gap-4">
+            <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:gap-4">
               <div className="grid h-20 w-32 place-items-center rounded-lg border border-dashed border-slate-300 bg-slate-50">
                 {logo ? <img src={logo} alt="Logo" className="max-h-16 max-w-28 object-contain" /> : <span className="text-xs text-slate-400">No logo</span>}
               </div>
@@ -108,7 +108,7 @@ export function DocumentLayoutSettings() {
               </div>
             </div>
             <p className="mt-2 text-xs text-slate-500">PNG, JPG or WebP. A wide logo with a transparent background looks best.</p>
-            <div className="mt-4 grid grid-cols-2 gap-3">
+            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Field label="Logo position">
                 <Segmented value={s.logoPosition} onChange={(v) => set('logoPosition', v)}
                   options={[['left', 'Left'], ['center', 'Centre'], ['right', 'Right'], ['none', 'Hide']]} />
@@ -129,7 +129,7 @@ export function DocumentLayoutSettings() {
                 <input className={inputCls} value={s.headerNote} maxLength={120} placeholder="e.g. Authorised dealer of Havells & Polycab"
                   onChange={(e) => set('headerNote', e.target.value)} />
               </Field>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <Toggle label="Show GSTIN" checked={s.showGstin} onChange={(v) => set('showGstin', v)} />
                 <Toggle label="Show phone / email" checked={s.showContact} onChange={(v) => set('showContact', v)} />
               </div>
@@ -147,7 +147,7 @@ export function DocumentLayoutSettings() {
                   ))}
                 </div>
               </Field>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <Field label="Text size">
                   <Segmented value={s.fontSize} onChange={(v) => set('fontSize', v)} options={[['small', 'S'], ['normal', 'M'], ['large', 'L']]} />
                 </Field>
@@ -155,7 +155,7 @@ export function DocumentLayoutSettings() {
                   <Segmented value={s.paperSize} onChange={(v) => set('paperSize', v)} options={[['A4', 'A4'], ['Letter', 'Letter']]} />
                 </Field>
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <Toggle label="Show HSN/SAC column" checked={s.showHsn} onChange={(v) => set('showHsn', v)} />
                 <Toggle label="Amount in words" checked={s.showAmountInWords} onChange={(v) => set('showAmountInWords', v)} />
               </div>
@@ -164,7 +164,7 @@ export function DocumentLayoutSettings() {
 
           <Card title="Footer">
             <div className="space-y-3">
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <Toggle label="Show bank details" checked={s.showBankDetails} onChange={(v) => set('showBankDetails', v)} />
                 <Toggle label="Signature block" checked={s.showSignature} onChange={(v) => set('showSignature', v)} />
               </div>
@@ -191,9 +191,9 @@ export function DocumentLayoutSettings() {
         </div>
 
         <div className="min-w-0">
-          <div className="sticky top-4">
+          <div className="2xl:sticky 2xl:top-4">
             <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">Live preview (sample data)</div>
-            <div className="overflow-x-auto rounded-xl bg-slate-200 p-4">
+            <div className="overflow-x-auto rounded-xl bg-slate-200 p-2 sm:p-4">
               <div>
                 <TaxDocumentPrint
                   preview

@@ -56,21 +56,21 @@ export default function AuditLogs() {
     <>
       <PageHeader title="Audit Log" subtitle="Read-only history of recorded changes and financial operations." />
       <Card>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
           <label className="text-sm"><span className="mb-1 block text-slate-600">Entity type</span>
-            <input className="w-full rounded-md border border-slate-300 px-3 py-2" value={entityType}
+            <input className="min-h-11 w-full rounded-md border border-slate-300 px-3 py-2 text-base sm:text-sm" value={entityType}
               onChange={(e) => { setPage(0); setEntityType(e.target.value); }} placeholder="INVOICE, PURCHASE..." />
           </label>
           <label className="text-sm"><span className="mb-1 block text-slate-600">Action</span>
-            <input className="w-full rounded-md border border-slate-300 px-3 py-2" value={action}
+            <input className="min-h-11 w-full rounded-md border border-slate-300 px-3 py-2 text-base sm:text-sm" value={action}
               onChange={(e) => { setPage(0); setAction(e.target.value); }} placeholder="CREATED, UPDATED..." />
           </label>
           <label className="text-sm"><span className="mb-1 block text-slate-600">From</span>
-            <input type="date" className="w-full rounded-md border border-slate-300 px-3 py-2" value={from}
+            <input type="date" className="min-h-11 w-full rounded-md border border-slate-300 px-3 py-2 text-base sm:text-sm" value={from}
               onChange={(e) => { setPage(0); setFrom(e.target.value); }} />
           </label>
           <label className="text-sm"><span className="mb-1 block text-slate-600">To</span>
-            <input type="date" className="w-full rounded-md border border-slate-300 px-3 py-2" value={to}
+            <input type="date" className="min-h-11 w-full rounded-md border border-slate-300 px-3 py-2 text-base sm:text-sm" value={to}
               onChange={(e) => { setPage(0); setTo(e.target.value); }} />
           </label>
           <div className="flex items-end"><Button variant="secondary" onClick={clearFilters}>Clear filters</Button></div>

@@ -72,20 +72,20 @@ export default function Employees() {
       />
       {error && <Alert>{error}</Alert>}
       {msg && <Alert kind="success">{msg}</Alert>}
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <form onSubmit={submit}>
           <Card title={editId ? 'Edit employee' : 'Add employee'}>
             <div className="space-y-3">
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <Field label="Code"><input className={inputCls} value={form.employeeCode} onChange={set('employeeCode')} maxLength={30} /></Field>
                 <div className="col-span-2"><Field label="Name *"><input className={inputCls} value={form.name} onChange={set('name')} required /></Field></div>
               </div>
               <Field label="Designation"><input className={inputCls} value={form.designation} onChange={set('designation')} /></Field>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <Field label="Phone"><input className={inputCls} value={form.phone} onChange={set('phone')} /></Field>
                 <Field label="Email"><input className={inputCls} type="email" value={form.email} onChange={set('email')} /></Field>
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <Field label="Joining date"><input className={inputCls} type="date" value={form.joiningDate} onChange={set('joiningDate')} /></Field>
                 <Field label="Monthly salary *"><input className={inputCls} type="number" min="0" step="0.01" value={form.monthlySalary} onChange={set('monthlySalary')} required /></Field>
               </div>

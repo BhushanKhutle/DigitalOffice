@@ -116,7 +116,7 @@ export default function Salary() {
       {msg && <Alert kind="success">{msg}</Alert>}
       <Alert kind="info">PF, ESI, professional tax and TDS are not calculated. Enter them under Deductions, and review statutory payroll rules with your accountant.</Alert>
 
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <Card className="print-area lg:col-span-2" title={`Salary for ${month}`}>
           {list === null ? <Spinner /> : (
             <div className="-m-5 overflow-x-auto">
@@ -166,7 +166,7 @@ export default function Salary() {
               </Card>
               <Card title="Advances & deductions">
                 <form onSubmit={saveAdj} className="space-y-3">
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <Field label="Advances"><input className={inputCls} type="number" min="0" step="0.01" value={adj.advances} onChange={(e) => setAdj((a) => ({ ...a, advances: e.target.value }))} /></Field>
                     <Field label="Deductions"><input className={inputCls} type="number" min="0" step="0.01" value={adj.deductions} onChange={(e) => setAdj((a) => ({ ...a, deductions: e.target.value }))} /></Field>
                   </div>

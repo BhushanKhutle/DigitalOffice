@@ -62,7 +62,7 @@ export default function QuotationView() {
         </div>
       </div>
       {error && <Alert>{error}</Alert>}
-      <div className="grid gap-6 xl:grid-cols-[1fr_300px]">
+      <div className="grid min-w-0 gap-4 xl:gap-6 xl:grid-cols-[minmax(0,1fr)_300px]">
         <div className="min-w-0 overflow-x-auto">
           <TaxDocumentPrint
             business={business}

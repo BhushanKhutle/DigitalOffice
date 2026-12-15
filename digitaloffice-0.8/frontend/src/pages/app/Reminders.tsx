@@ -86,7 +86,7 @@ export default function Reminders() {
       }>
         {rows === null ? <Spinner /> : (
           <div className="-m-5 overflow-x-auto">
-            <table className="w-full">
+            <table className="w-full min-w-[720px]">
               <thead><tr><Th>Invoice</Th><Th>Customer</Th><Th>Due</Th><Th right>Outstanding</Th><Th>Overdue</Th><Th>Remind</Th></tr></thead>
               <tbody>
                 {shown.map((r) => {
@@ -101,7 +101,7 @@ export default function Reminders() {
                       <Td right className="font-semibold">{inr(r.outstanding)}</Td>
                       <Td>{r.daysOverdue > 0 ? <Badge tone={r.daysOverdue > 30 ? 'red' : 'amber'}>{r.daysOverdue} days</Badge> : <Badge tone="green">Not due</Badge>}</Td>
                       <Td>
-                        <div className="flex gap-2 text-xs">
+                        <div className="flex flex-wrap gap-2 text-xs">
                           {wa ? (
                             <a className="rounded bg-emerald-600 px-2 py-1 font-medium text-white hover:bg-emerald-700" target="_blank" rel="noreferrer"
                               href={`https://wa.me/${wa}?text=${encodeURIComponent(text)}`}>WhatsApp</a>

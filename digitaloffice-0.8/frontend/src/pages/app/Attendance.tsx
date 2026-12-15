@@ -90,9 +90,9 @@ export default function Attendance() {
         title="Attendance"
         subtitle="Mark daily attendance and review the monthly register."
         actions={
-          <div className="flex rounded-md border border-slate-300 bg-white p-0.5 text-sm">
+          <div className="flex w-full rounded-md border border-slate-300 bg-white p-0.5 text-sm sm:w-auto">
             {(['daily', 'monthly'] as const).map((t) => (
-              <button key={t} onClick={() => { setTab(t); setError(''); }} className={`rounded px-3 py-1.5 ${tab === t ? 'bg-indigo-600 text-white' : 'text-slate-600'}`}>
+              <button key={t} onClick={() => { setTab(t); setError(''); }} className={`min-h-10 rounded px-3 py-2 ${tab === t ? 'bg-indigo-600 text-white' : 'text-slate-600'}`}>
                 {t === 'daily' ? 'Daily' : 'Monthly register'}
               </button>
             ))}
@@ -109,9 +109,9 @@ export default function Attendance() {
       {tab === 'daily' ? (
         <Card
           title={
-            <span className="flex items-center gap-3">
+            <span className="flex flex-wrap items-center gap-2">
               Date
-              <input type="date" className="rounded-md border border-slate-300 px-2 py-1 text-sm font-normal" value={date} max={isoDate()} onChange={(e) => setDate(e.target.value)} />
+              <input type="date" className="min-h-10 rounded-md border border-slate-300 px-3 py-2 text-base font-normal sm:text-sm" value={date} max={isoDate()} onChange={(e) => setDate(e.target.value)} />
             </span>
           }
           actions={
@@ -149,9 +149,9 @@ export default function Attendance() {
       ) : (
         <Card
           title={
-            <span className="flex items-center gap-3">
+            <span className="flex flex-wrap items-center gap-2">
               Month
-              <input type="month" className="rounded-md border border-slate-300 px-2 py-1 text-sm font-normal" value={month} max={isoDate().slice(0, 7)} onChange={(e) => setMonth(e.target.value)} />
+              <input type="month" className="min-h-10 rounded-md border border-slate-300 px-3 py-2 text-base font-normal sm:text-sm" value={month} max={isoDate().slice(0, 7)} onChange={(e) => setMonth(e.target.value)} />
             </span>
           }
           actions={<Button variant="secondary" onClick={exportMonth} disabled={!summary?.rows.length}>Export Excel</Button>}

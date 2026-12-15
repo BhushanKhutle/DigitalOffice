@@ -62,10 +62,10 @@ export default function Quotations() {
         title={list ? `${filtered.length} quotations` : 'Quotations'}
         actions={
           <>
-            <select className="rounded-md border border-slate-300 px-2 py-1 text-sm" value={filter} onChange={(e) => setFilter(e.target.value as typeof filter)} aria-label="Status filter">
+            <select className="min-h-10 rounded-md border border-slate-300 px-3 py-2 text-base sm:text-sm" value={filter} onChange={(e) => setFilter(e.target.value as typeof filter)} aria-label="Status filter">
               {FILTERS.map((f) => <option key={f} value={f}>{f === 'ALL' ? 'All statuses' : statusLabel(f)}</option>)}
             </select>
-            <input className="rounded-md border border-slate-300 px-2 py-1 text-sm" placeholder="Search number / customer" aria-label="Search quotations"
+            <input className="min-h-10 rounded-md border border-slate-300 px-3 py-2 text-base sm:text-sm" placeholder="Search number / customer" aria-label="Search quotations"
               value={q} onChange={(e) => setQ(e.target.value)} />
           </>
         }

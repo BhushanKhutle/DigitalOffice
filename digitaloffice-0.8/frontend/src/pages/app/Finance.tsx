@@ -148,7 +148,7 @@ export default function Finance() {
 
         <div className="mt-6 grid gap-6 lg:grid-cols-2">
           <Card title="Sales">
-            <form onSubmit={addSale} className="no-print mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
+            <form onSubmit={addSale} className="no-print mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-4">
               <Field label="Date"><input className={inputCls} type="date" value={sale.saleDate} onChange={(e) => setSale((s) => ({ ...s, saleDate: e.target.value }))} required /></Field>
               <Field label="Amount"><input className={inputCls} type="number" step="0.01" min="0.01" value={sale.amount} onChange={(e) => setSale((s) => ({ ...s, amount: e.target.value }))} required /></Field>
               <Field label="Mode">
@@ -166,7 +166,7 @@ export default function Finance() {
           </Card>
 
           <Card title="Expenses">
-            <form onSubmit={addExpense} className="no-print mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
+            <form onSubmit={addExpense} className="no-print mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-4">
               <Field label="Date"><input className={inputCls} type="date" value={exp.expenseDate} onChange={(e) => setExp((s) => ({ ...s, expenseDate: e.target.value }))} required /></Field>
               <Field label="Amount"><input className={inputCls} type="number" step="0.01" min="0.01" value={exp.amount} onChange={(e) => setExp((s) => ({ ...s, amount: e.target.value }))} required /></Field>
               <Field label="Category">

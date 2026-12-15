@@ -123,8 +123,8 @@ export default function Reports() {
           <>
             {(tab === 'gst' || tab === 'gstr1' || tab === 'profit') && (
               <>
-                <input type="date" className="rounded-md border border-slate-300 px-2 py-1.5 text-sm" value={from} onChange={(e) => setFrom(e.target.value)} aria-label="From" />
-                <input type="date" className="rounded-md border border-slate-300 px-2 py-1.5 text-sm" value={to} onChange={(e) => setTo(e.target.value)} aria-label="To" />
+                <input type="date" className="min-h-10 rounded-md border border-slate-300 px-3 py-2 text-base sm:text-sm" value={from} onChange={(e) => setFrom(e.target.value)} aria-label="From" />
+                <input type="date" className="min-h-10 rounded-md border border-slate-300 px-3 py-2 text-base sm:text-sm" value={to} onChange={(e) => setTo(e.target.value)} aria-label="To" />
               </>
             )}
             <Button variant="secondary" onClick={exportCurrent} disabled={!data}>Export Excel</Button>
@@ -135,7 +135,7 @@ export default function Reports() {
       <div className="no-print mb-4 flex flex-wrap gap-1 border-b border-slate-200">
         {TABS.map((t) => (
           <button key={t.id} onClick={() => setTab(t.id)}
-            className={`-mb-px border-b-2 px-4 py-2 text-sm font-medium ${tab === t.id ? 'border-indigo-600 text-indigo-700' : 'border-transparent text-slate-500 hover:text-slate-700'}`}>
+            className={`-mb-px min-h-11 border-b-2 px-4 py-2 text-sm font-medium ${tab === t.id ? 'border-indigo-600 text-indigo-700' : 'border-transparent text-slate-500 hover:text-slate-700'}`}>
             {t.label}
           </button>
         ))}

@@ -16,7 +16,7 @@ export default function Subscription() {
       <Alert kind="info">
         Online payments (Razorpay / Cashfree) are scheduled for Phase 4. All business tools are unlocked during development.
       </Alert>
-      <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4 xl:gap-5">
         {plans.map((p) => (
           <Card key={p.code} title={p.name} actions={p.code === 'FREE' ? <Badge tone="green">Current</Badge> : null}>
             <div className="text-2xl font-bold">&#8377;{(p.pricePaise / 100).toLocaleString('en-IN')}<span className="text-sm font-normal text-slate-500">/year</span></div>

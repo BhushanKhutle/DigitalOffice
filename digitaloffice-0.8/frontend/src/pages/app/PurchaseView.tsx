@@ -81,13 +81,13 @@ export default function PurchaseView() {
     <>
       <div className="no-print mb-4 flex flex-wrap items-center justify-between gap-2">
         <Link to="/app/purchases" className="text-sm text-indigo-600 hover:underline">&larr; All purchases</Link>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button variant="secondary" onClick={() => window.print()}>Print / Save PDF</Button>
           {active && isManager && Number(p.amountPaid) === 0 && <Button variant="danger" onClick={() => cancel()}>Cancel purchase</Button>}
         </div>
       </div>
       {error && <Alert>{error}</Alert>}
-      <div className="grid gap-6 xl:grid-cols-[1fr_300px]">
+      <div className="grid min-w-0 gap-4 xl:gap-6 xl:grid-cols-[minmax(0,1fr)_300px]">
         <div className="min-w-0 overflow-x-auto">
           <TaxDocumentPrint
             business={business}

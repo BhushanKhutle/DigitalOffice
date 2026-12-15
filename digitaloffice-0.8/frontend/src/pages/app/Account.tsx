@@ -88,29 +88,29 @@ export default function Account() {
     <>
       <PageHeader title="My account" subtitle="How you sign in, and your password." />
       {error && <Alert>{error}</Alert>}
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid gap-4 md:grid-cols-2 lg:gap-6">
         <Card title="Profile & sign-in methods">
           <dl className="space-y-3 text-sm">
-            <div className="flex justify-between gap-4"><dt className="text-slate-500">Name</dt><dd className="text-right font-medium">{u.displayName}</dd></div>
-            {u.loginId && <div className="flex justify-between gap-4"><dt className="text-slate-500">User ID</dt><dd className="text-right font-mono">{u.loginId}</dd></div>}
+            <div className="flex flex-col gap-1 sm:flex-row sm:justify-between sm:gap-4"><dt className="text-slate-500">Name</dt><dd className="text-right font-medium">{u.displayName}</dd></div>
+            {u.loginId && <div className="flex flex-col gap-1 sm:flex-row sm:justify-between sm:gap-4"><dt className="text-slate-500">User ID</dt><dd className="text-right font-mono">{u.loginId}</dd></div>}
             {u.email && (
-              <div className="flex justify-between gap-4">
+              <div className="flex flex-col gap-1 sm:flex-row sm:justify-between sm:gap-4">
                 <dt className="text-slate-500">Email</dt>
                 <dd className="flex flex-wrap items-center justify-end gap-2 text-right">
                   {u.email} {u.emailVerified ? <Badge tone="green" dot>Verified</Badge> : <Badge tone="amber" dot>Not verified</Badge>}
                 </dd>
               </div>
             )}
-            <div className="flex justify-between gap-4">
+            <div className="flex flex-col gap-1 sm:flex-row sm:justify-between sm:gap-4">
               <dt className="text-slate-500">Password sign-in</dt>
               <dd>{u.hasPassword ? <Badge tone="green">On</Badge> : <Badge>Off</Badge>}</dd>
             </div>
-            <div className="flex justify-between gap-4">
+            <div className="flex flex-col gap-1 sm:flex-row sm:justify-between sm:gap-4">
               <dt className="text-slate-500">Google sign-in</dt>
               <dd>{u.hasGoogle ? <Badge tone="green">Linked</Badge> : <Badge>Not linked</Badge>}</dd>
             </div>
             {info.passwordChangedAt && (
-              <div className="flex justify-between gap-4"><dt className="text-slate-500">Password last changed</dt><dd>{displayDate(String(info.passwordChangedAt).slice(0, 10))}</dd></div>
+              <div className="flex flex-col gap-1 sm:flex-row sm:justify-between sm:gap-4"><dt className="text-slate-500">Password last changed</dt><dd>{displayDate(String(info.passwordChangedAt).slice(0, 10))}</dd></div>
             )}
           </dl>
           {info.managed && (

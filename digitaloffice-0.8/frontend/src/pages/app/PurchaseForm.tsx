@@ -59,7 +59,7 @@ export default function PurchaseForm() {
       )}
       <form onSubmit={submit} className="space-y-6">
         <Card title="Bill details">
-          <div className="grid gap-4 md:grid-cols-4">
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <Field label="Supplier *" hint={supplier ? `${stateName(supplier.stateCode || business?.stateCode)} - ${intra ? 'CGST + SGST' : 'IGST'}` : undefined}>
               <select className={inputCls} value={supplierId} onChange={(e) => setSupplierId(e.target.value)} required>
                 <option value="">Select supplier</option>
@@ -78,7 +78,7 @@ export default function PurchaseForm() {
             <TaxTotals totals={totals} intra={intra} />
           </div>
         </Card>
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Button variant="secondary" onClick={() => navigate('/app/purchases')}>Cancel</Button>
           <Button type="submit" disabled={busy || !supplierId}>{busy ? 'Saving...' : 'Save purchase'}</Button>
         </div>

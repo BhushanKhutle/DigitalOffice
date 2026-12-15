@@ -91,7 +91,7 @@ export default function QuotationForm() {
       {!business?.stateCode && <Alert>Set your business state in Business Profile first.</Alert>}
       <form onSubmit={submit} className="space-y-6">
         <Card title="Customer">
-          <div className="grid gap-4 md:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             <Field label="Customer">
               <select className={inputCls} value={customerId} onChange={(e) => { setCustomerId(e.target.value); setPos(''); }}>
                 <option value="">One-time customer</option>
@@ -127,7 +127,7 @@ export default function QuotationForm() {
           </div>
         </Card>
 
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Button variant="secondary" onClick={() => navigate(isEdit ? `/app/quotations/${id}` : '/app/quotations')}>Cancel</Button>
           <Button type="submit" disabled={busy || !business?.stateCode}>{busy ? 'Saving...' : 'Save quotation'}</Button>
         </div>

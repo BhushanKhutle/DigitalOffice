@@ -135,7 +135,7 @@ export default function Team() {
       {error && <Alert>{error}</Alert>}
       {msg && <Alert kind="success">{msg}</Alert>}
       <TempPasswordDialog creds={creds} onClose={() => setCreds(null)} />
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="space-y-6">
           {canManage && (
             <form onSubmit={createAccount}>
@@ -224,7 +224,7 @@ export default function Team() {
                           </Td>
                           <Td>
                             {isOwner && !self ? (
-                              <select className="rounded border border-slate-300 px-1 py-0.5 text-xs" value={m.role}
+                              <select className="min-h-10 rounded border border-slate-300 px-2 py-2 text-sm" value={m.role}
                                 onChange={(e) => run(() => api(biz(`/members/${m.id}`), { method: 'PUT', body: { role: e.target.value } }), 'Role updated.')}>
                                 <option value="OWNER">OWNER</option><option value="ADMIN">ADMIN</option><option value="STAFF">STAFF</option>
                               </select>
