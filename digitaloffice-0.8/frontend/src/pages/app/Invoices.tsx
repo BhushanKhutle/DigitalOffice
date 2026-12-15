@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Pager, usePaged } from '../../components/Pager';
 import { Alert, Badge, Button, Card, EmptyState, PageHeader, SkeletonRows, StatusBadge, Td, Th } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
+import { fetchAllPages } from '../../lib/pagination';
 import { useBizPath, useBusiness } from '../../lib/business';
 import { displayDate, inr } from '../../lib/format';
 import type { InvoiceSummary } from '../../lib/types';
@@ -22,7 +23,7 @@ export default function Invoices() {
 
   useEffect(() => {
     if (!business) return;
-    api<InvoiceSummary[]>(biz('/invoices')).then(setList).catch((e) => { setList([]); setError(errorMessage(e)); });
+    fetchAllPages<InvoiceSummary>(biz('/invoices/page')).then(setList).catch((e) => { setList([]); setError(errorMessage(e)); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [business?.id]);
 

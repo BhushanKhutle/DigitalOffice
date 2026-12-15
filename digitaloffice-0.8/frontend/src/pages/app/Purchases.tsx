@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Pager, usePaged } from '../../components/Pager';
 import { Alert, Button, Card, EmptyState, PageHeader, SkeletonRows, StatusBadge, Td, Th } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
+import { fetchAllPages } from '../../lib/pagination';
 import { useBizPath, useBusiness } from '../../lib/business';
 import { exportSheets } from '../../lib/exporting';
 import { displayDate, inr } from '../../lib/format';
@@ -19,7 +20,7 @@ export default function Purchases() {
 
   useEffect(() => {
     if (!business) return;
-    api<PurchaseSummary[]>(biz('/purchases')).then(setList).catch((e) => { setList([]); setError(errorMessage(e)); });
+    fetchAllPages<PurchaseSummary>(biz('/purchases/page')).then(setList).catch((e) => { setList([]); setError(errorMessage(e)); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [business?.id]);
 

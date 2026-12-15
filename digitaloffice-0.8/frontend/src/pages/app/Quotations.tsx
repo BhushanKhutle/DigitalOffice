@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Pager, usePaged } from '../../components/Pager';
 import { Alert, Button, Card, EmptyState, PageHeader, SkeletonRows, StatusBadge, statusLabel, Td, Th } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
+import { fetchAllPages } from '../../lib/pagination';
 import { useBizPath, useBusiness } from '../../lib/business';
 import { exportSheets } from '../../lib/exporting';
 import { displayDate, inr, isoDate } from '../../lib/format';
@@ -30,7 +31,7 @@ export default function Quotations() {
 
   useEffect(() => {
     if (!business) return;
-    api<QuotationSummary[]>(biz('/quotations')).then(setList).catch((e) => { setList([]); setError(errorMessage(e)); });
+    fetchAllPages<QuotationSummary>(biz('/quotations/page')).then(setList).catch((e) => { setList([]); setError(errorMessage(e)); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [business?.id]);
 

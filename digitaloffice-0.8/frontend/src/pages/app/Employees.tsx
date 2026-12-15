@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Alert, Badge, Button, Card, Field, inputCls, PageHeader, Spinner, Td, Th } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
+import { fetchAllPages } from '../../lib/pagination';
 import { useBizPath, useBusiness } from '../../lib/business';
 import { exportSheets } from '../../lib/exporting';
 import { displayDate, inr } from '../../lib/format';
@@ -22,7 +23,7 @@ export default function Employees() {
   const [msg, setMsg] = useState('');
   const [showInactive, setShowInactive] = useState(false);
 
-  const load = () => api<Employee[]>(biz('/employees')).then(setList).catch((e) => setError(errorMessage(e)));
+  const load = () => fetchAllPages<Employee>(biz('/employees/page')).then(setList).catch((e) => setError(errorMessage(e)));
   useEffect(() => {
     if (business) load();
     // eslint-disable-next-line react-hooks/exhaustive-deps

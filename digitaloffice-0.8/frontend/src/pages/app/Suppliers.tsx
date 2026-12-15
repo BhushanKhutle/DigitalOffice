@@ -4,6 +4,7 @@ import { Pager, usePaged } from '../../components/Pager';
 import { useToast } from '../../components/Toast';
 import { Alert, Button, Card, EmptyState, Field, inputCls, PageHeader, SkeletonRows, Td, Th } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
+import { fetchAllPages } from '../../lib/pagination';
 import { useBizPath, useBusiness } from '../../lib/business';
 import { exportSheets } from '../../lib/exporting';
 import { displayDate, inr } from '../../lib/format';
@@ -26,7 +27,7 @@ export default function Suppliers() {
   const [payments, setPayments] = useState<{ id: number; amount: number; paidOn: string; mode: string; reference?: string; reversedAt?: string; reversalReason?: string }[]>([]);
   const toast = useToast();
 
-  const load = () => api<SupplierView[]>(biz('/suppliers')).then(setList).catch((e) => { setList((l) => l ?? []); setError(errorMessage(e)); });
+  const load = () => fetchAllPages<SupplierView>(biz('/suppliers/page')).then(setList).catch((e) => { setList((l) => l ?? []); setError(errorMessage(e)); });
   useEffect(() => {
     if (business) load();
     // eslint-disable-next-line react-hooks/exhaustive-deps

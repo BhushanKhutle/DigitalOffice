@@ -5,6 +5,7 @@ import { useDialogs } from '../../components/Dialog';
 import { useToast } from '../../components/Toast';
 import { Alert, Badge, Button, Card, EmptyState, Field, inputCls, PageHeader, SkeletonRows, Td, Th } from '../../components/ui';
 import { api, ApiError, errorMessage } from '../../lib/api';
+import { fetchAllPages } from '../../lib/pagination';
 import { useBizPath, useBusiness } from '../../lib/business';
 import { exportSheets } from '../../lib/exporting';
 import { displayDate, inr, isoDate, num } from '../../lib/format';
@@ -57,7 +58,7 @@ export default function Products() {
   const dialogs = useDialogs();
   const toast = useToast();
 
-  const load = () => api<ProductView[]>(biz('/products')).then(setList).catch((e) => setError(errorMessage(e))).finally(() => setLoaded(true));
+  const load = () => fetchAllPages<ProductView>(biz('/products/page')).then(setList).catch((e) => setError(errorMessage(e))).finally(() => setLoaded(true));
   const loadCategories = () => api<ProductCategory[]>(biz('/product-categories')).then(setCategories).catch(() => undefined);
   useEffect(() => {
     if (!business) return;

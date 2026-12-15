@@ -4,6 +4,7 @@ import { Pager, usePaged } from '../../components/Pager';
 import { useToast } from '../../components/Toast';
 import { Alert, Button, Card, EmptyState, Field, inputCls, PageHeader, SkeletonRows, Td, Th } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
+import { fetchAllPages } from '../../lib/pagination';
 import { useBizPath, useBusiness } from '../../lib/business';
 import { exportSheets } from '../../lib/exporting';
 import { STATES, stateName } from '../../lib/states';
@@ -41,7 +42,7 @@ export default function Customers() {
     api<CustomerBalance[]>(biz('/customers/balances'))
       .then((b) => setBalances(new Map(b.map((x) => [x.customerId, x]))))
       .catch(() => undefined);
-    return api<Customer[]>(biz('/customers')).then(setList).catch((e) => setError(errorMessage(e))).finally(() => setLoaded(true));
+    return fetchAllPages<Customer>(biz('/customers/page')).then(setList).catch((e) => setError(errorMessage(e))).finally(() => setLoaded(true));
   };
   useEffect(() => {
     if (business) load();
