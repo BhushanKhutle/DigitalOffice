@@ -117,11 +117,11 @@ export default function Suppliers() {
 
         <div className="space-y-6 lg:col-span-2">
           <Card title={`${filtered.length} suppliers`} actions={
-            <input className="rounded-md border border-slate-300 px-2 py-1 text-sm" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} />
+            <input className="min-h-11 w-full rounded-md border border-slate-300 px-3 py-2 text-base sm:w-auto sm:text-sm" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} />
           }>
             {(
-              <div className="-m-5 overflow-x-auto" aria-busy={list === null}>
-                <table className="w-full">
+              <div className="-m-5 touch-pan-x overscroll-x-contain overflow-x-auto" aria-busy={list === null}>
+                <table className="w-full min-w-[680px]">
                   <thead className="sticky top-0 bg-white"><tr><Th>Name</Th><Th>GSTIN</Th><Th>State</Th>{canViewFinancials && <><Th right>Purchases</Th><Th right>Outstanding</Th></>}<Th /></tr></thead>
                   <tbody>
                     {list === null && <SkeletonRows cols={canViewFinancials ? 6 : 4} />}

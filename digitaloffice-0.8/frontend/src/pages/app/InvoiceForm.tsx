@@ -237,7 +237,7 @@ export default function InvoiceForm() {
             const remove = (idx: number) => setLines((ls) => ls.filter((_, i) => i !== idx));
 
             return isDesktop ? (
-              <div className="-mx-5 overflow-x-auto">
+              <div className="-mx-5 max-w-[calc(100%+2.5rem)] touch-pan-x overscroll-x-contain overflow-x-auto">
                 <table className="w-full min-w-[1000px] text-sm">
                   <thead>
                     <tr className="text-left text-xs uppercase text-slate-500">

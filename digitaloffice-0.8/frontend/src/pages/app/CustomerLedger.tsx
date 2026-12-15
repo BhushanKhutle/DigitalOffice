@@ -83,10 +83,10 @@ export default function CustomerLedger() {
         actions={
           <div className="no-print flex flex-wrap items-center gap-2">
             <label className="sr-only" htmlFor="ledger-from">From</label>
-            <input id="ledger-from" type="date" className="rounded-md border border-slate-300 px-2 py-1.5 text-sm" value={from} max={to}
+            <input id="ledger-from" type="date" className="min-h-11 w-full rounded-md border border-slate-300 px-3 py-2 text-base sm:w-auto sm:text-sm" value={from} max={to}
               onChange={(e) => e.target.value && setFrom(e.target.value)} />
             <label className="sr-only" htmlFor="ledger-to">To</label>
-            <input id="ledger-to" type="date" className="rounded-md border border-slate-300 px-2 py-1.5 text-sm" value={to} min={from}
+            <input id="ledger-to" type="date" className="min-h-11 w-full rounded-md border border-slate-300 px-3 py-2 text-base sm:w-auto sm:text-sm" value={to} min={from}
               onChange={(e) => e.target.value && setTo(e.target.value)} />
             <Button variant="secondary" onClick={exportXlsx} disabled={!data}>Export Excel</Button>
             <Button variant="secondary" onClick={() => window.print()} disabled={!data}>Print / Save PDF</Button>
@@ -141,7 +141,7 @@ export default function CustomerLedger() {
             <EmptyState icon="invoice" title="No transactions in this period"
               text="Invoices, credit notes and payments for this customer will appear here. Walk-in invoices without a selected customer are not included." />
           ) : (
-            <div className="-m-5 overflow-x-auto">
+            <div className="-m-5 touch-pan-x overscroll-x-contain overflow-x-auto">
               <table className="w-full min-w-[720px]">
                 <thead className="sticky top-0 bg-white">
                   <tr><Th>Date</Th><Th>Type</Th><Th>Reference</Th><Th>Details</Th><Th right>Debit</Th><Th right>Credit</Th><Th right>Balance</Th></tr>

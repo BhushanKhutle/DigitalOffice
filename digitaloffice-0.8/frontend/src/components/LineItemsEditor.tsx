@@ -186,7 +186,7 @@ export function LineItemsEditor({ lines, setLines, products, calcs, priceFrom = 
     <div>
       {scanPath && <BarcodeScanBar lookupPath={scanPath} onProduct={addScanned} />}
       {isDesktop ? (
-        <div className="-mx-5 overflow-x-auto">
+        <div className="-mx-5 max-w-[calc(100%+2.5rem)] touch-pan-x overscroll-x-contain overflow-x-auto">
           <table className={`w-full ${showStock ? 'min-w-[1020px]' : 'min-w-[920px]'} text-sm`}>
             <thead>
               <tr className="text-left text-xs uppercase text-slate-500">

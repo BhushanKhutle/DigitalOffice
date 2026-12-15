@@ -52,15 +52,15 @@ export default function Purchases() {
       <Card title={list ? `${filtered.length} purchases` : 'Purchases'} actions={
         <>
           <label className="flex items-center gap-1 text-sm"><input type="checkbox" checked={onlyDue} onChange={(e) => setOnlyDue(e.target.checked)} /> Unpaid only</label>
-          <input className="rounded-md border border-slate-300 px-2 py-1 text-sm" placeholder="Search supplier / bill no." aria-label="Search purchases"
+          <input className="min-h-11 w-full rounded-md border border-slate-300 px-3 py-2 text-base sm:w-auto sm:text-sm" placeholder="Search supplier / bill no." aria-label="Search purchases"
             value={q} onChange={(e) => setQ(e.target.value)} />
         </>
       }>
         {list && list.length === 0 && !error ? (
           <EmptyState icon="cart" title="No purchases recorded" text="Record a supplier bill to add stock and track input GST and payables." action={newButton} />
         ) : (
-          <div className="-m-5 overflow-x-auto">
-            <table className="w-full">
+          <div className="-m-5 touch-pan-x overscroll-x-contain overflow-x-auto">
+            <table className="w-full min-w-[720px]">
               <thead className="sticky top-0 bg-white"><tr><Th>Date</Th><Th>Supplier</Th><Th>Bill no.</Th><Th right>Taxable</Th><Th right>GST</Th><Th right>Total</Th><Th>Payment</Th></tr></thead>
               <tbody>
                 {list === null && <SkeletonRows cols={7} />}

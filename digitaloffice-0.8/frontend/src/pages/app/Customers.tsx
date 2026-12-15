@@ -137,10 +137,10 @@ export default function Customers() {
           </Card>
         </form>
         <Card className="lg:col-span-2" title={`${list.length} customers`} actions={
-          <input className="rounded-md border border-slate-300 px-2 py-1 text-sm" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input className="min-h-11 w-full rounded-md border border-slate-300 px-3 py-2 text-base sm:w-auto sm:text-sm" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} />
         }>
-          <div className="-m-5 overflow-x-auto">
-            <table className="w-full">
+          <div className="-m-5 touch-pan-x overscroll-x-contain overflow-x-auto">
+            <table className="w-full min-w-[680px]">
               <thead className="sticky top-0 bg-white"><tr><Th>Name</Th><Th>GSTIN</Th><Th>State</Th><Th>Phone</Th><Th right>Balance</Th><Th /></tr></thead>
               <tbody>
                 {!loaded && <SkeletonRows cols={6} />}

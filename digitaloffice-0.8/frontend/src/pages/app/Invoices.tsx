@@ -36,14 +36,14 @@ export default function Invoices() {
       <PageHeader title="GST Invoices" subtitle="Invoice history, credit notes and payment status." actions={newButton} />
       {error && <Alert>{error}</Alert>}
       <Card title={list ? `${filtered.length} documents` : 'Documents'} actions={
-        <input className="rounded-md border border-slate-300 px-2 py-1 text-sm" placeholder="Search number / customer" aria-label="Search invoices"
+        <input className="min-h-11 w-full rounded-md border border-slate-300 px-3 py-2 text-base sm:w-auto sm:text-sm" placeholder="Search number / customer" aria-label="Search invoices"
           value={q} onChange={(e) => setQ(e.target.value)} />
       }>
         {list && list.length === 0 && !error ? (
           <EmptyState icon="invoice" title="No invoices yet" text="Create your first GST invoice. Tax is calculated automatically from the place of supply." action={newButton} />
         ) : (
-          <div className="-m-5 overflow-x-auto">
-            <table className="w-full">
+          <div className="-m-5 touch-pan-x overscroll-x-contain overflow-x-auto">
+            <table className="w-full min-w-[720px]">
               <thead className="sticky top-0 bg-white">
                 <tr><Th>Number</Th><Th>Date</Th><Th>Customer</Th><Th right>Total</Th><Th right>Paid</Th><Th right>Outstanding</Th><Th>Status</Th></tr>
               </thead>

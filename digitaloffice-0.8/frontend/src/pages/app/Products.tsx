@@ -249,16 +249,16 @@ export default function Products() {
       <div className="grid gap-6 lg:grid-cols-5">
         <Card className="lg:col-span-3" title={`${filtered.length} of ${list.length} products`} actions={
           <div className="flex flex-wrap items-center gap-2">
-            <select className="rounded-md border border-slate-300 px-2 py-1 text-sm" value={catFilter} onChange={(e) => setCatFilter(e.target.value)} aria-label="Category filter">
+            <select className="min-h-11 w-full rounded-md border border-slate-300 px-3 py-2 text-base sm:w-auto sm:text-sm" value={catFilter} onChange={(e) => setCatFilter(e.target.value)} aria-label="Category filter">
               <option value="">All categories</option>
               {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
             <label className="flex items-center gap-1 text-sm"><input type="checkbox" checked={lowOnly} onChange={(e) => setLowOnly(e.target.checked)} /> Low stock</label>
-            <input className="rounded-md border border-slate-300 px-2 py-1 text-sm" placeholder="Search name / SKU / barcode" value={q} onChange={(e) => setQ(e.target.value)} />
+            <input className="min-h-11 w-full rounded-md border border-slate-300 px-3 py-2 text-base sm:w-auto sm:text-sm" placeholder="Search name / SKU / barcode" value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
         }>
-          <div className="-m-5 overflow-x-auto">
-            <table className="w-full">
+          <div className="-m-5 touch-pan-x overscroll-x-contain overflow-x-auto">
+            <table className="w-full min-w-[620px]">
               <thead className="sticky top-0 bg-white"><tr><Th>Product</Th><Th right>Price</Th><Th right>GST</Th><Th right>Stock</Th><Th /></tr></thead>
               <tbody>
                 {!loaded && <SkeletonRows cols={5} />}
@@ -319,7 +319,7 @@ export default function Products() {
                 <div className="col-span-2 flex justify-end"><Button type="submit">Record</Button></div>
               </form>
               <div className="mt-4 max-h-80 overflow-y-auto border-t border-slate-100 pt-3">
-                <table className="w-full">
+                <table className="w-full min-w-[620px]">
                   <tbody>
                     {history.map((m) => (
                       <tr key={m.id}>
