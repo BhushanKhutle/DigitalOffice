@@ -32,12 +32,12 @@ export default function Home() {
   return (
     <>
       <section className="bg-gradient-to-b from-indigo-50 to-white">
-        <div className="mx-auto max-w-6xl px-4 py-20 text-center">
+        <div className="mx-auto max-w-6xl px-4 py-14 text-center sm:py-20">
           <p className="mb-3 text-sm font-semibold uppercase tracking-wider text-indigo-600">Your Complete Digital Office</p>
-          <h1 className="mx-auto max-w-3xl text-4xl font-bold tracking-tight text-slate-900 md:text-5xl">
+          <h1 className="mx-auto max-w-3xl text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl md:text-5xl">
             Office tools and business records, right in your browser.
           </h1>
-          <p className="mx-auto mt-5 max-w-2xl text-lg text-slate-600">
+          <p className="mx-auto mt-5 max-w-2xl text-base text-slate-600 sm:text-lg">
             Create spreadsheets, documents and PDFs for free, with no sign-up. When you're ready, run GST invoices,
             stock and accounts for your shop or small business.
           </p>
@@ -54,7 +54,7 @@ export default function Home() {
 
       <section className="mx-auto max-w-6xl px-4 py-14">
         <h2 className="mb-6 text-xl font-semibold">Free office editors - no registration</h2>
-        <div className="grid gap-5 md:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 sm:gap-5">
           {products.map((p) => (
             <Link key={p.to} to={p.to} className="group rounded-xl border border-slate-200 bg-white p-6 shadow-sm transition hover:shadow-md">
               <span className={`inline-block rounded-md px-2.5 py-1 text-sm font-semibold text-white ${p.color}`}>{p.name}</span>
@@ -71,7 +71,7 @@ export default function Home() {
       <section className="border-y border-slate-200 bg-white">
         <div className="mx-auto max-w-6xl px-4 py-14">
           <h2 className="mb-6 text-xl font-semibold">Small business management</h2>
-          <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4 sm:gap-5">
             {tools.map(([t, d]) => (
               <div key={t} className="rounded-xl border border-slate-200 p-5">
                 <h3 className="font-semibold">{t}</h3>

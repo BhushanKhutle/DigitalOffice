@@ -115,9 +115,9 @@ export default function MyFiles() {
     <div className="min-h-full bg-slate-50">
       {!user && (
         <header className="border-b border-slate-200 bg-white">
-          <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4">
+          <div className="mx-auto flex min-h-16 max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
             <Link to="/"><Logo /></Link>
-            <Link to="/login" className="rounded-md border border-slate-300 px-4 py-2 text-sm font-medium hover:bg-slate-50">Sign in for cloud storage</Link>
+            <Link to="/login" className="inline-flex min-h-11 items-center rounded-md border border-slate-300 px-4 py-2 text-sm font-medium hover:bg-slate-50">Sign in for cloud storage</Link>
           </div>
         </header>
       )}
@@ -141,7 +141,7 @@ export default function MyFiles() {
         {msg && <Alert kind="success">{msg}</Alert>}
         {busy && <Alert kind="info">{busy}</Alert>}
 
-        <div className="mb-6 grid gap-4 md:grid-cols-2">
+        <div className="mb-6 grid gap-4 sm:grid-cols-2">
           <div className="rounded-xl border border-slate-200 bg-white p-4">
             <div className="text-sm font-medium">My Cloud</div>
             {cloud ? (
@@ -177,13 +177,13 @@ export default function MyFiles() {
               <select className="rounded-md border border-slate-300 px-2 py-1 text-sm" value={place} onChange={(e) => setPlace(e.target.value as PlaceFilter)} aria-label="Location">
                 <option value="ALL">All locations</option><option value="cloud">My Cloud</option><option value="local">This browser</option>
               </select>
-              <input className="rounded-md border border-slate-300 px-2 py-1 text-sm" placeholder="Search files" value={q} onChange={(e) => setQ(e.target.value)} />
+              <input className="min-w-0 flex-1 rounded-md border border-slate-300 px-2 py-2 text-sm sm:flex-none" placeholder="Search files" value={q} onChange={(e) => setQ(e.target.value)} />
             </div>
           }
         >
           {files === null ? <Spinner /> : (
             <div className="-m-5 overflow-x-auto">
-              <table className="w-full">
+              <table className="w-full min-w-[760px]">
                 <thead><tr><Th>Name</Th><Th>Type</Th><Th>Location</Th><Th right>Size</Th><Th>Modified</Th><Th /></tr></thead>
                 <tbody>
                   {paged.slice.map((f) => (
@@ -258,10 +258,10 @@ function VersionsDialog({ file, onClose }: { file: FileMeta; onClose: () => void
         {!versions ? <Spinner /> : (
           <ul className="mt-4 divide-y divide-slate-100 text-sm">
             {versions.map((v) => (
-              <li key={v.version} className="flex items-center justify-between py-2">
-                <span>v{v.version} · {new Date(v.createdAt).toLocaleString('en-IN')} · {formatBytes(v.sizeBytes)}
+              <li key={v.version} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
+                <span className="min-w-0 break-words">v{v.version} · {new Date(v.createdAt).toLocaleString('en-IN')} · {formatBytes(v.sizeBytes)}
                   {v.version === file.version && <span className="ml-2"><Badge tone="green">Current</Badge></span>}</span>
-                <button className="text-xs text-indigo-600 hover:underline" onClick={() => downloadVersion(v.version)}>Download</button>
+                <button className="self-start text-xs text-indigo-600 hover:underline sm:self-auto" onClick={() => downloadVersion(v.version)}>Download</button>
               </li>
             ))}
           </ul>

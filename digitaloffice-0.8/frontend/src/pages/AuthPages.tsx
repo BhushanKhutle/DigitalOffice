@@ -7,8 +7,8 @@ import { useAuth, type AuthResponse } from '../lib/auth';
 
 function Box({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="mx-auto max-w-md px-4 py-12 sm:py-16">
-      <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+    <div className="mx-auto max-w-md px-4 py-8 sm:py-16">
+      <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-8">
         <h1 className="text-xl font-semibold">{title}</h1>
         <div className="mt-4">{children}</div>
       </div>
