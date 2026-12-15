@@ -1,4 +1,8 @@
 package work.digitaloffice.inventory;
+import org.springframework.data.domain.Page;
+import org.springframework.web.bind.annotation.RequestParam;
+import work.digitaloffice.common.PageQuery;
+import work.digitaloffice.common.PageResult;
 
 import static work.digitaloffice.common.Validation.blankToNull;
 
@@ -387,4 +391,46 @@ public class InventoryController {
         p.setService(r.service());
         if (r.active() != null) p.setActive(r.active());
     }
+
+@GetMapping("/products/page")
+    @Transactional(readOnly = true)
+    public PageResult<ProductView> page(
+            @PathVariable Long businessId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "25") int size,
+            @RequestParam(required = false) String q) {
+
+        access.require(businessId);
+        boolean fin = access.canViewFinancials(businessId);
+
+        Page<Product> result = products.searchPage(
+                businessId,
+                PageQuery.search(q),
+                PageQuery.of(page, size, "name:asc", "id:asc")
+        );
+
+        Map<Long, BigDecimal> balances = stock.balances(businessId);
+
+        List<ProductView> content = result.getContent().stream().map(p -> {
+            BigDecimal qty = balances.getOrDefault(p.getId(), BigDecimal.ZERO);
+            boolean low = !p.isService()
+                    && qty.compareTo(p.getLowStockThreshold()) <= 0
+                    && p.getLowStockThreshold().signum() > 0;
+
+            return new ProductView(
+                    fin ? p : withoutCost(p),
+                    qty,
+                    low
+            );
+        }).toList();
+
+        return new PageResult<>(
+                content,
+                result.getNumber(),
+                result.getSize(),
+                result.getTotalElements(),
+                result.getTotalPages()
+        );
+    }
+
 }

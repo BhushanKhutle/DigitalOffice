@@ -1,4 +1,6 @@
 package work.digitaloffice.quotation;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 import static work.digitaloffice.common.Validation.blankToNull;
 
@@ -182,5 +184,11 @@ public class QuotationService {
     private Quotation load(Long businessId, Long id) {
         return quotations.findWithItemsByIdAndBusinessId(id, businessId)
                 .orElseThrow(() -> ApiException.notFound("Quotation"));
+    }
+
+@Transactional(readOnly = true)
+    public Page<Quotation> page(Long businessId, String q, Pageable pageable) {
+        access.require(businessId);
+        return quotations.searchPage(businessId, q, pageable);
     }
 }

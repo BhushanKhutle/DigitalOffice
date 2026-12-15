@@ -1,4 +1,8 @@
 package work.digitaloffice.customer;
+import org.springframework.data.domain.Page;
+import org.springframework.web.bind.annotation.RequestParam;
+import work.digitaloffice.common.PageQuery;
+import work.digitaloffice.common.PageResult;
 
 import static work.digitaloffice.common.Validation.blankToNull;
 import static work.digitaloffice.common.Validation.upperOrNull;
@@ -159,4 +163,24 @@ public class CustomerController {
         c.setBillingAddress(blankToNull(r.billingAddress()));
         c.setStateCode(state);
     }
+
+@GetMapping("/page")
+    @Transactional(readOnly = true)
+    public PageResult<Customer> page(
+            @PathVariable Long businessId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "25") int size,
+            @RequestParam(required = false) String q) {
+
+        access.require(businessId);
+
+        return PageResult.from(
+                customers.searchPage(
+                        businessId,
+                        PageQuery.search(q),
+                        PageQuery.of(page, size, "name:asc", "id:asc")
+                )
+        );
+    }
+
 }

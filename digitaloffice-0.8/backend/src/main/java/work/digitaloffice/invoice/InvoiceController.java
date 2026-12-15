@@ -1,4 +1,8 @@
 package work.digitaloffice.invoice;
+import org.springframework.data.domain.Page;
+import org.springframework.web.bind.annotation.RequestParam;
+import work.digitaloffice.common.PageQuery;
+import work.digitaloffice.common.PageResult;
 
 import jakarta.validation.Valid;
 import java.util.List;
@@ -90,5 +94,27 @@ public class InvoiceController {
     @GetMapping("/{invoiceId}/credit-notes")
     public List<InvoiceSummary> creditNotes(@PathVariable Long businessId, @PathVariable Long invoiceId) {
         return service.creditNotesOf(businessId, invoiceId).stream().map(InvoiceSummary::from).toList();
+    }
+
+@GetMapping("/page")
+    public PageResult<InvoiceSummary> page(
+            @PathVariable Long businessId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "25") int size,
+            @RequestParam(required = false) String q) {
+
+        Page<Invoice> result = service.page(
+                businessId,
+                PageQuery.search(q),
+                PageQuery.of(page, size, "invoiceDate:desc", "id:desc")
+        );
+
+        return new PageResult<>(
+                result.getContent().stream().map(InvoiceSummary::from).toList(),
+                result.getNumber(),
+                result.getSize(),
+                result.getTotalElements(),
+                result.getTotalPages()
+        );
     }
 }

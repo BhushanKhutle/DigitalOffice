@@ -1,4 +1,6 @@
 package work.digitaloffice.invoice;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 import static work.digitaloffice.common.Validation.blankToNull;
 import static work.digitaloffice.common.Validation.upperOrNull;
@@ -507,5 +509,11 @@ public class InvoiceService {
             if (v != null) return v;
         }
         return null;
+    }
+
+@Transactional(readOnly = true)
+    public Page<Invoice> page(Long businessId, String q, Pageable pageable) {
+        access.require(businessId);
+        return invoices.searchPage(businessId, q, pageable);
     }
 }

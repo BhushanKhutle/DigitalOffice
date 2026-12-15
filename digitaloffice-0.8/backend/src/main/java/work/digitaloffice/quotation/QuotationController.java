@@ -1,4 +1,8 @@
 package work.digitaloffice.quotation;
+import org.springframework.data.domain.Page;
+import org.springframework.web.bind.annotation.RequestParam;
+import work.digitaloffice.common.PageQuery;
+import work.digitaloffice.common.PageResult;
 
 import jakarta.validation.Valid;
 import java.util.List;
@@ -56,5 +60,27 @@ public class QuotationController {
     public ConvertResponse convert(@PathVariable Long businessId, @PathVariable Long id) {
         Invoice inv = service.convert(businessId, id);
         return new ConvertResponse(inv.getId(), inv.getInvoiceNumber());
+    }
+
+@GetMapping("/page")
+    public PageResult<QuotationSummary> page(
+            @PathVariable Long businessId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "25") int size,
+            @RequestParam(required = false) String q) {
+
+        Page<Quotation> result = service.page(
+                businessId,
+                PageQuery.search(q),
+                PageQuery.of(page, size, "quotationDate:desc", "id:desc")
+        );
+
+        return new PageResult<>(
+                result.getContent().stream().map(QuotationSummary::from).toList(),
+                result.getNumber(),
+                result.getSize(),
+                result.getTotalElements(),
+                result.getTotalPages()
+        );
     }
 }
