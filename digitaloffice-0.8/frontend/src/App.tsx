@@ -41,6 +41,7 @@ const Employees = lazy(() => import('./pages/app/Employees'));
 const Attendance = lazy(() => import('./pages/app/Attendance'));
 const Salary = lazy(() => import('./pages/app/Salary'));
 const Reports = lazy(() => import('./pages/app/Reports'));
+const AuditLogs = lazy(() => import('./pages/app/AuditLogs'));
 const Team = lazy(() => import('./pages/app/Team'));
 const Account = lazy(() => import('./pages/app/Account'));
 const MyFiles = lazy(() => import('./pages/MyFiles'));
@@ -111,6 +112,7 @@ export default function App() {
               <Route path="attendance" element={<Attendance />} />
               <Route path="salary" element={<Salary />} />
               <Route path="reports" element={<Reports />} />
+              <Route path="audit-logs" element={<AuditLogs />} />
               <Route path="team" element={<Team />} />
               <Route path="account" element={<Account />} />
               <Route path="files" element={<MyFiles />} />

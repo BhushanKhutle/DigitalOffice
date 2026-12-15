@@ -32,9 +32,11 @@ Last updated: **14 Dec 2026**. Keep this file in the code folder; update the "Cu
 | Auth: user ID + password, sign-up, email verification, staff accounts (V9) | smoke 158/158, browser OK |
 | Customer ledger / statement (V10) | deployed ("done"); **smoke total not yet reported (expected 167)** |
 
-Migrations so far: V1-V10 applied on dev; **V11 written, not yet deployed**.
+Migrations so far: V1-V11 applied on dev (V11 user-confirmed deployed). P1.2 introduced no migration.
 
 ## Current step (resume here)
+**P1.3 - Audit Log Viewer (owner-only)**: patch prepared; awaiting build, smoke and browser verification. Reuses existing `do_audit_logs` and `AuditService`; no migration is planned.
+
 **P1.2 patch applied**; review diff, build, test and verify before deployment.
 
 **P1.1 - Reverse a wrongly recorded payment (V11)**: deployed (user-confirmed; verification evidence not reviewed here).
@@ -51,7 +53,7 @@ Next actions:
 | P1.1 | Reverse wrong payments (invoice / supplier / salary) - V11 | deployed (user-confirmed; verification evidence pending) |
 | P1.2 | Real profit report (invoices - credit notes - purchases - expenses) | patch applied; awaiting build/test/deploy verification |
 | P1.6 | Deactivate products / customers | later |
-| P1.3 | Audit log viewer (owner) | later |
+| P1.3 | Audit log viewer (owner) | patch prepared; awaiting build / test / browser verification |
 | P1.4 | Server-side paging / search for lists | later |
 | P1.5 | One shared line-item editor (invoice uses LineItemsEditor) | later |
 | P1.7 | Integration tests (Testcontainers) + tenant-isolation test; CI | later - open question: GitHub/GitLab repo, or tests in the Docker build only? |
@@ -66,7 +68,7 @@ prod-refusal test), Razorpay / subscriptions (P2).
 ## Prompt to start the next chat
 ```
 Continue DigitalOffice.work. Read docs/HANDOFF.md in the project code folder first, then the doc for the
-current step. We stopped at P1.1 (payment reversal, V11): code written, not yet deployed.
+current step. P1.1 is user-confirmed deployed and P1.2 is user-confirmed complete (180 passed, 0 failed). Current step is P1.3 (owner-only Audit Log Viewer).
 Here are my results: <paste upgrade.sh / Flyway lines / smoke test summary, or "not deployed yet">.
 Follow the agreed rules (inspect first, approval before changes, never claim untested passes).
 ```

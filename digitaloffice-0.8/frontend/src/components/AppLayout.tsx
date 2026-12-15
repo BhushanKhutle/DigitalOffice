@@ -14,6 +14,8 @@ interface NavItem {
   end?: boolean;
   /** OWNER/ADMIN only */
   manager?: boolean;
+  /** OWNER only */
+  owner?: boolean;
   /** needs financial permission */
   financial?: boolean;
 }
@@ -69,6 +71,7 @@ const sections: { title: string; items: NavItem[] }[] = [
     items: [
       { to: '/app/business', label: 'Business Profile', icon: 'building' },
       { to: '/app/team', label: 'Team', icon: 'users' },
+      { to: '/app/audit-logs', label: 'Audit Log', icon: 'inbox', owner: true },
       { to: '/app/account', label: 'My account', icon: 'user' },
       { to: '/app/subscription', label: 'Subscription', icon: 'card' },
     ],
@@ -87,7 +90,7 @@ export function AppLayout() {
   });
 
   // UI hiding only; the backend enforces the same rules (403).
-  const visible = (i: NavItem) => (!i.manager || isManager) && (!i.financial || canViewFinancials);
+  const visible = (i: NavItem) => (!i.manager || isManager) && (!i.financial || canViewFinancials) && (!i.owner || role === 'OWNER');
   const navSections = sections.map((s) => ({ ...s, items: s.items.filter(visible) })).filter((s) => s.items.length > 0);
 
   // Close the mobile drawer on navigation and on Escape; lock page scroll while open.
