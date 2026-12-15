@@ -10,6 +10,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.data.domain.Page;
+import work.digitaloffice.common.PageQuery;
+import work.digitaloffice.common.PageResult;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -68,6 +71,41 @@ public class PurchaseController {
         }).toList();
     }
 
+    @GetMapping("/suppliers/page")
+    @Transactional(readOnly = true)
+    public PageResult<SupplierView> suppliersPage(
+            @PathVariable Long businessId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "25") int size,
+            @RequestParam(required = false) String q) {
+
+        access.require(businessId);
+        boolean fin = access.canViewFinancials(businessId);
+
+        Page<Supplier> result = suppliers.searchPage(
+                businessId,
+                PageQuery.search(q),
+                PageQuery.of(page, size, "name:asc", "id:asc"));
+
+        Map<Long, BigDecimal[]> totals = new HashMap<>();
+        if (fin) {
+            for (Object[] row : purchases.totalsBySupplier(businessId)) {
+                totals.put(((Number) row[0]).longValue(),
+                        new BigDecimal[]{toBig(row[1]), toBig(row[2])});
+            }
+        }
+
+        List<SupplierView> content = result.getContent().stream().map(s -> {
+            if (!fin) return new SupplierView(s, null, null);
+            BigDecimal[] t = totals.getOrDefault(s.getId(),
+                    new BigDecimal[]{BigDecimal.ZERO, BigDecimal.ZERO});
+            return new SupplierView(s, t[0], t[1]);
+        }).toList();
+
+        return new PageResult<>(content, result.getNumber(), result.getSize(),
+                result.getTotalElements(), result.getTotalPages());
+    }
+
     @PostMapping("/suppliers")
     @Transactional
     public Supplier createSupplier(@PathVariable Long businessId, @Valid @RequestBody SupplierRequest req) {
@@ -108,6 +146,41 @@ public class PurchaseController {
                 names.getOrDefault(p.getSupplierId(), "?"), p.getSupplierInvoiceNumber(), p.getPurchaseDate(),
                 p.getTaxableTotal(), p.getTaxTotal(), p.getGrandTotal(), p.getAmountPaid(), p.getPaymentStatus(),
                 p.getStatus())).toList();
+    }
+
+    @GetMapping("/purchases/page")
+    @Transactional(readOnly = true)
+    public PageResult<PurchaseSummary> purchasesPage(
+            @PathVariable Long businessId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "25") int size,
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) Long supplierId) {
+
+        access.requireFinancials(businessId);
+
+        Page<Purchase> result = purchases.searchPage(
+                businessId,
+                supplierId,
+                PageQuery.search(q),
+                PageQuery.of(page, size, "purchaseDate:desc", "id:desc"));
+
+        List<Long> supplierIds = result.getContent().stream()
+                .map(Purchase::getSupplierId).distinct().toList();
+
+        Map<Long, String> names = suppliers.findAllById(supplierIds).stream()
+                .collect(Collectors.toMap(Supplier::getId, Supplier::getName, (a, b) -> a));
+
+        List<PurchaseSummary> content = result.getContent().stream().map(p ->
+                new PurchaseSummary(p.getId(), p.getSupplierId(),
+                        names.getOrDefault(p.getSupplierId(), "?"),
+                        p.getSupplierInvoiceNumber(), p.getPurchaseDate(),
+                        p.getTaxableTotal(), p.getTaxTotal(), p.getGrandTotal(),
+                        p.getAmountPaid(), p.getPaymentStatus(), p.getStatus())
+        ).toList();
+
+        return new PageResult<>(content, result.getNumber(), result.getSize(),
+                result.getTotalElements(), result.getTotalPages());
     }
 
     @PostMapping("/purchases")

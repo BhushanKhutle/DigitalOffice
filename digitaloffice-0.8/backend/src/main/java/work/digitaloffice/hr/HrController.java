@@ -8,6 +8,9 @@ import java.util.List;
 import java.util.Map;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.data.domain.Page;
+import work.digitaloffice.common.PageQuery;
+import work.digitaloffice.common.PageResult;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -53,6 +56,29 @@ public class HrController {
         List<Employee> list = employees.findByBusinessIdOrderByNameAsc(businessId);
         // Staff can see the employee list (to mark attendance) but not salaries.
         return staff ? list.stream().map(HrController::withoutSalary).toList() : list;
+    }
+
+    @GetMapping("/employees/page")
+    @Transactional(readOnly = true)
+    public PageResult<Employee> employeesPage(
+            @PathVariable Long businessId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "25") int size,
+            @RequestParam(required = false) String q) {
+
+        boolean staff = access.isStaff(businessId);
+
+        Page<Employee> result = employees.searchPage(
+                businessId,
+                PageQuery.search(q),
+                PageQuery.of(page, size, "name:asc", "id:asc"));
+
+        List<Employee> content = staff
+                ? result.getContent().stream().map(HrController::withoutSalary).toList()
+                : result.getContent();
+
+        return new PageResult<>(content, result.getNumber(), result.getSize(),
+                result.getTotalElements(), result.getTotalPages());
     }
 
     private static Employee withoutSalary(Employee e) {
