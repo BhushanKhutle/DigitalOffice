@@ -135,7 +135,7 @@ export function AppLayout() {
           <label className="block">
             <span className="sr-only">Active business</span>
             <select
-              className={`w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm ${focusRing}`}
+              className={`min-h-11 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm ${focusRing}`}
               value={business?.id}
               onChange={(e) => setActive(Number(e.target.value))}
             >
@@ -163,7 +163,7 @@ export function AppLayout() {
                 <div className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">{s.title}</div>
               ) : (
                 <button type="button" onClick={() => toggleSection(s.title)} aria-expanded={open}
-                  className={`flex w-full items-center justify-between rounded px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400 hover:text-slate-600 ${focusRing}`}>
+                  className={`flex min-h-10 w-full items-center justify-between rounded px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400 hover:text-slate-600 ${focusRing}`}>
                   {s.title}
                   <Icon name="chevron" className={`h-3 w-3 transition-transform ${open ? 'rotate-90' : ''}`} />
                 </button>
@@ -174,7 +174,7 @@ export function AppLayout() {
                   to={i.to}
                   end={i.end ?? false}
                   className={({ isActive: a }) =>
-                    `group flex items-center gap-2.5 rounded-md px-3 py-1.5 text-sm ${focusRing} ${
+                    `group flex min-h-11 items-center gap-3 rounded-md px-3 py-2 text-sm ${focusRing} ${
                       a ? 'bg-indigo-50 font-medium text-indigo-700' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'}`
                   }
                 >
@@ -191,7 +191,7 @@ export function AppLayout() {
         })}
       </nav>
 
-      <div className="border-t border-slate-200 p-3">
+      <div className="border-t border-slate-200 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
         <div className="flex items-center gap-2">
           {user?.avatarUrl ? (
             <img src={user.avatarUrl} alt="" className="h-8 w-8 rounded-full" referrerPolicy="no-referrer" />
@@ -206,7 +206,7 @@ export function AppLayout() {
           </div>
         </div>
         <button type="button" onClick={logout}
-          className={`mt-2 flex w-full items-center gap-2 rounded-md px-3 py-1.5 text-left text-sm text-slate-600 hover:bg-slate-100 ${focusRing}`}>
+          className={`mt-2 flex min-h-11 w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-slate-600 hover:bg-slate-100 ${focusRing}`}>
           <Icon name="logout" className="h-4 w-4 text-slate-400" />
           Sign out
         </button>
@@ -230,8 +230,8 @@ export function AppLayout() {
       {/* Mobile drawer */}
       {drawer && (
         <div className="no-print fixed inset-0 z-40 md:hidden" role="dialog" aria-modal="true" aria-label="Menu">
-          <div className="absolute inset-0 bg-slate-900/40" onClick={() => setDrawer(false)} />
-          <aside className="absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col bg-white shadow-xl">
+          <button type="button" aria-label="Close menu" className="absolute inset-0 h-full w-full bg-slate-900/40" onClick={() => setDrawer(false)} />
+          <aside className="absolute inset-y-0 left-0 flex w-80 max-w-[88vw] flex-col bg-white shadow-xl">
             {sidebar}
           </aside>
         </div>
@@ -239,9 +239,9 @@ export function AppLayout() {
 
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Mobile top bar */}
-        <header className="no-print sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-slate-200 bg-white/95 px-3 backdrop-blur md:hidden">
+        <header className="no-print sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-slate-200 bg-white/95 px-3 backdrop-blur md:hidden">
           <button type="button" onClick={() => setDrawer(true)} aria-label="Open menu" aria-expanded={drawer}
-            className={`rounded-md p-2 text-slate-600 hover:bg-slate-100 ${focusRing}`}>
+            className={`grid h-11 w-11 shrink-0 place-items-center rounded-lg text-slate-600 hover:bg-slate-100 ${focusRing}`}>
             <Icon name="menu" className="h-5 w-5" />
           </button>
           <span className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-800">{current?.label ?? 'DigitalOffice'}</span>
@@ -249,7 +249,7 @@ export function AppLayout() {
             <span className="grid h-8 w-8 place-items-center rounded-lg bg-indigo-600 text-xs font-bold text-white">DO</span>
           </Link>
         </header>
-        <main id="main" tabIndex={-1} className="mx-auto w-full max-w-6xl flex-1 p-4 outline-none md:p-8">
+        <main id="main" tabIndex={-1} className="mx-auto w-full max-w-6xl flex-1 p-3 outline-none sm:p-4 md:p-8">
           <VerifyEmailBanner />
           <ErrorBoundary key={location.pathname}>
             <Outlet />

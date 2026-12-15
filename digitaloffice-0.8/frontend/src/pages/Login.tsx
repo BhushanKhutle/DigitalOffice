@@ -65,9 +65,9 @@ export default function Login() {
   if (user) return <Navigate to={from} replace />;
 
   return (
-    <div className="mx-auto max-w-md px-4 py-12 sm:py-16">
-      <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-        <h1 className="text-xl font-semibold">Sign in to DigitalOffice</h1>
+    <div className="mx-auto w-full max-w-md px-4 py-6 sm:py-16">
+      <div className="w-full rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-8">
+        <h1 className="text-xl font-semibold sm:text-2xl">Sign in to DigitalOffice</h1>
         <p className="mt-1 text-sm text-slate-500">
           Sign-in is only needed for business tools and cloud features. Sheet, Writer and PDF work without an account.
         </p>
@@ -78,14 +78,14 @@ export default function Login() {
           {config && (
             <form onSubmit={onPassword} className="space-y-4" noValidate={false}>
               <Field label="User ID or email">
-                <input className={inputCls} value={loginId} onChange={(e) => setLoginId(e.target.value)} required
-                  autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={320} autoFocus />
+                <input className={`${inputCls} min-h-12 text-base sm:text-sm`} value={loginId} onChange={(e) => setLoginId(e.target.value)} required
+                  autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={320} />
               </Field>
               <PasswordField label="Password" value={password} onChange={setPassword} autoComplete="current-password" />
               <div className="flex justify-end">
                 <Link to="/forgot-password" className="text-xs font-medium text-indigo-600 hover:underline">Forgot password?</Link>
               </div>
-              <Button type="submit" className="w-full" loading={busy}>Sign in</Button>
+              <Button type="submit" className="min-h-12 w-full" loading={busy}>Sign in</Button>
             </form>
           )}
 

@@ -53,7 +53,7 @@ export default function Dashboard() {
   return (
     <>
       <PageHeader title={`Welcome${firstName ? `, ${firstName}` : ''}`} subtitle={business?.name} />
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
         <StatCard label="Invoiced this month" icon="invoice" to="/app/invoices" loading={invoices === null}
           value={inr(billed)} sub={`${monthInvoices.length} invoice${monthInvoices.length === 1 ? '' : 's'}`} />
         <StatCard label="Outstanding receivables" icon="bell" to="/app/reminders" tone={outstanding > 0 ? 'amber' : 'green'}
@@ -66,12 +66,12 @@ export default function Dashboard() {
           loading={products === null} value={String(lowStock.length)} sub={lowStock.length ? 'Need restocking' : 'Stock levels OK'} />
       </div>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-3">
+      <div className="mt-5 grid min-w-0 gap-4 sm:mt-6 sm:gap-6 lg:grid-cols-3">
         <Card title="Quick actions">
-          <div className="grid grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-1 gap-2.5 min-[420px]:grid-cols-2">
             {QUICK.filter((a) => canViewFinancials || !a.financial).map((a) => (
               <Link key={a.to} to={a.to}
-                className={`flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2.5 text-sm font-medium text-slate-700 transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 ${focusRing}`}>
+                className={`flex min-h-12 min-w-0 items-center gap-3 rounded-lg border border-slate-200 px-3 py-3 text-sm font-medium text-slate-700 transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 ${focusRing}`}>
                 <Icon name={a.icon} className="h-4 w-4 text-indigo-500" />
                 <span className="min-w-0 leading-tight">{a.label}</span>
               </Link>

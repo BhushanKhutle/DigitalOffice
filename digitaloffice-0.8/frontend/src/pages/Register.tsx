@@ -53,17 +53,17 @@ export default function Register() {
   };
 
   return (
-    <div className="mx-auto max-w-md px-4 py-12 sm:py-16">
-      <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-        <h1 className="text-xl font-semibold">Create your DigitalOffice account</h1>
+    <div className="mx-auto w-full max-w-md px-4 py-6 sm:py-16">
+      <div className="w-full rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-8">
+        <h1 className="text-xl font-semibold sm:text-2xl">Create your DigitalOffice account</h1>
         <p className="mt-1 text-sm text-slate-500">Your email is your user ID. We will ask you to confirm it.</p>
         <form onSubmit={submit} className="mt-6 space-y-4">
           {error && <Alert>{error}</Alert>}
           <Field label="Your name">
-            <input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" maxLength={200} required autoFocus />
+            <input className={`${inputCls} min-h-12 text-base sm:text-sm`} value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" maxLength={200} required />
           </Field>
           <Field label="Email (user ID)">
-            <input className={inputCls} type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email"
+            <input className={`${inputCls} min-h-12 text-base sm:text-sm`} type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email"
               autoCapitalize="none" spellCheck={false} maxLength={320} required />
           </Field>
           <PasswordField label="Password" value={password} onChange={setPassword} autoComplete="new-password" loginId={email} showRules />
@@ -71,7 +71,7 @@ export default function Register() {
             <PasswordField label="Confirm password" value={confirm} onChange={setConfirm} autoComplete="new-password" />
             {mismatch && <p className="mt-1 text-xs text-rose-600">The passwords do not match.</p>}
           </div>
-          <Button type="submit" className="w-full" loading={busy} disabled={mismatch || weak || !email || !name}>Create account</Button>
+          <Button type="submit" className="min-h-12 w-full" loading={busy} disabled={mismatch || weak || !email || !name}>Create account</Button>
         </form>
 
         {config?.googleEnabled && config.googleClientId && (

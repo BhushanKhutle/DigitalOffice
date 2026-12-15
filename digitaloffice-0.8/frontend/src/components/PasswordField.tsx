@@ -31,11 +31,11 @@ export function PasswordField({ label, value, onChange, autoComplete, loginId, s
     <div>
       <label htmlFor={id} className="mb-1 block text-xs font-medium text-slate-600">{label}</label>
       <div className="relative">
-        <input id={id} className={`${inputCls} pr-16`} type={show ? 'text' : 'password'} value={value} required={required}
+        <input id={id} className={`${inputCls} min-h-12 text-base sm:text-sm pr-16`} type={show ? 'text' : 'password'} value={value} required={required}
           autoComplete={autoComplete} maxLength={128} onChange={(e) => onChange(e.target.value)}
           aria-describedby={showRules ? `${id}-rules` : undefined} />
         <button type="button" onClick={() => setShow((s) => !s)}
-          className="absolute inset-y-0 right-0 px-3 text-xs font-medium text-slate-500 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded-r-md"
+          className="absolute inset-y-0 right-0 min-w-14 px-3 text-sm font-medium text-slate-500 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded-r-md"
           aria-label={show ? 'Hide password' : 'Show password'}>
           {show ? 'Hide' : 'Show'}
         </button>
