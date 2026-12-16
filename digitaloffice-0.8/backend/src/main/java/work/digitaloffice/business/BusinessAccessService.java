@@ -63,6 +63,61 @@ public class BusinessAccessService {
         return BusinessUser.STAFF.equals(require(businessId).getRole());
     }
 
+
+    public static final java.util.Map<String, String> MODULE_PERMISSIONS = java.util.Map.ofEntries(
+            java.util.Map.entry("DASHBOARD", "Dashboard"),
+            java.util.Map.entry("CUSTOMERS", "Customers"),
+            java.util.Map.entry("SUPPLIERS", "Suppliers"),
+            java.util.Map.entry("PRODUCTS", "Products & Stock"),
+            java.util.Map.entry("INVOICES", "Invoices"),
+            java.util.Map.entry("QUOTATIONS", "Quotations"),
+            java.util.Map.entry("PURCHASES", "Purchases"),
+            java.util.Map.entry("POS", "POS Billing"),
+            java.util.Map.entry("POS_REPORTS", "POS Reports"),
+            java.util.Map.entry("BUSINESS_REPORTS", "Business Reports"),
+            java.util.Map.entry("TEAM", "Team"),
+            java.util.Map.entry("SETTINGS", "Settings")
+    );
+
+    public boolean hasPermission(Long businessId, String code) {
+        BusinessUser member = require(businessId);
+        if (!BusinessUser.STAFF.equals(member.getRole())) return true;
+        if (!MODULE_PERMISSIONS.containsKey(code)) return false;
+        Integer n = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM do_business_user_permissions WHERE business_id=? AND user_id=? AND permission_code=?",
+                Integer.class, businessId, member.getUserId(), code);
+        return n != null && n > 0;
+    }
+
+    public void requirePermission(Long businessId, String code) {
+        if (!hasPermission(businessId, code)) {
+            throw ApiException.forbidden("You do not have permission to access " +
+                    MODULE_PERMISSIONS.getOrDefault(code, "this feature"));
+        }
+    }
+
+    public BusinessUser requirePermissionAndReturnMember(Long businessId, String code) {
+        BusinessUser member = require(businessId);
+        requirePermission(businessId, code);
+        return member;
+    }
+
+    public void requireAssignedCounter(Long businessId, Long terminalId) {
+        BusinessUser member = requirePermissionAndReturnMember(businessId, "POS");
+        if (!BusinessUser.STAFF.equals(member.getRole())) return;
+        Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM do_pos_counter_cashiers WHERE business_id=? AND terminal_id=? AND user_id=? AND active=TRUE",
+                Integer.class, businessId, terminalId, member.getUserId());
+        if (n == null || n == 0) throw ApiException.forbidden("You are not assigned to this POS counter");
+    }
+
+    public void requireShiftAccess(Long businessId, Long shiftId) {
+        BusinessUser member = requirePermissionAndReturnMember(businessId, "POS");
+        if (!BusinessUser.STAFF.equals(member.getRole())) return;
+        Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM do_pos_shifts s JOIN do_pos_counter_cashiers cc ON cc.business_id=s.business_id AND cc.terminal_id=s.terminal_id AND cc.user_id=? AND cc.active=TRUE WHERE s.business_id=? AND s.id=?",
+                Integer.class, member.getUserId(), businessId, shiftId);
+        if (n == null || n == 0) throw ApiException.forbidden("You are not assigned to this POS counter");
+    }
+
     public BusinessUser requireRole(Long businessId, String... roles) {
         BusinessUser m = require(businessId);
         if (Arrays.stream(roles).noneMatch(r -> r.equals(m.getRole()))) {

@@ -157,6 +157,65 @@ public class TeamService {
         audit.log(businessId, me.getUserId(), "TEAM", target.getUserId(), "REMOVE", null);
     }
 
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> permissionCatalog(Long businessId) {
+        access.requireRole(businessId, BusinessUser.OWNER);
+        return Map.of("permissions", BusinessAccessService.MODULE_PERMISSIONS.entrySet().stream()
+                .map(e -> Map.of("code", e.getKey(), "label", e.getValue())).toList());
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> memberPermissions(Long businessId, Long memberId) {
+        access.requireRole(businessId, BusinessUser.OWNER);
+        BusinessUser target = members.findById(memberId).filter(m -> m.getBusinessId().equals(businessId))
+                .orElseThrow(() -> ApiException.notFound("Member"));
+        List<String> permissions = jdbc.queryForList(
+                "SELECT permission_code FROM do_business_user_permissions WHERE business_id=? AND user_id=? ORDER BY permission_code",
+                String.class, businessId, target.getUserId());
+        return Map.of("memberId", memberId, "userId", target.getUserId(), "role", target.getRole(), "permissions", permissions);
+    }
+
+    @Transactional
+    public void setMemberPermissions(Long businessId, Long memberId, Set<String> permissions) {
+        BusinessUser actor = access.requireRole(businessId, BusinessUser.OWNER);
+        BusinessUser target = members.findById(memberId).filter(m -> m.getBusinessId().equals(businessId))
+                .orElseThrow(() -> ApiException.notFound("Member"));
+        if (!BusinessUser.STAFF.equals(target.getRole()))
+            throw ApiException.badRequest("Permissions apply to STAFF members; OWNER and ADMIN retain full access");
+        if (permissions == null || !BusinessAccessService.MODULE_PERMISSIONS.keySet().containsAll(permissions))
+            throw ApiException.badRequest("Invalid permission code");
+        jdbc.update("DELETE FROM do_business_user_permissions WHERE business_id=? AND user_id=?", businessId, target.getUserId());
+        for (String code : permissions) {
+            jdbc.update("INSERT INTO do_business_user_permissions(business_id,user_id,permission_code,granted_by) VALUES(?,?,?,?)",
+                    businessId, target.getUserId(), code, actor.getUserId());
+        }
+        audit.log(businessId, actor.getUserId(), "TEAM", target.getUserId(), "MODULE_PERMISSIONS", Map.of("permissions", permissions));
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> counterCashiers(Long businessId, Long terminalId) {
+        access.requireRole(businessId, BusinessUser.OWNER, BusinessUser.ADMIN);
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                "SELECT cc.user_id AS \"userId\", u.display_name AS name, u.email, cc.active FROM do_pos_counter_cashiers cc JOIN do_users u ON u.id=cc.user_id WHERE cc.business_id=? AND cc.terminal_id=? ORDER BY u.display_name",
+                businessId, terminalId);
+        return Map.of("cashiers", rows);
+    }
+
+    @Transactional
+    public void setCounterCashier(Long businessId, Long terminalId, Long userId, boolean active) {
+        BusinessUser actor = access.requireRole(businessId, BusinessUser.OWNER, BusinessUser.ADMIN);
+        if (jdbc.queryForList("SELECT id FROM do_pos_terminals WHERE id=? AND business_id=?", Long.class, terminalId, businessId).isEmpty())
+            throw ApiException.notFound("POS terminal");
+        BusinessUser target = members.findByBusinessIdAndUserId(businessId, userId)
+                .orElseThrow(() -> ApiException.notFound("Business member"));
+        if (!BusinessUser.STAFF.equals(target.getRole()))
+            throw ApiException.badRequest("Only STAFF members can be assigned as cashiers");
+        jdbc.update("INSERT INTO do_pos_counter_cashiers(business_id,terminal_id,user_id,active,assigned_by) VALUES(?,?,?,?,?) ON CONFLICT (business_id,terminal_id,user_id) DO UPDATE SET active=EXCLUDED.active, assigned_by=EXCLUDED.assigned_by, updated_at=now()",
+                businessId, terminalId, userId, active, actor.getUserId());
+        audit.log(businessId, actor.getUserId(), "POS_TERMINAL", terminalId, "CASHIER_ASSIGNMENT", Map.of("userId", userId, "active", active));
+    }
+
     /**
      * Called when a user's email is proven: joins businesses the email was invited to.
      * Allowed only for GOOGLE (Google-verified email), VERIFIED (our verification link, or a password sign-in of a

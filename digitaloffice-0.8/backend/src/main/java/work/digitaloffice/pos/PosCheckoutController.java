@@ -56,7 +56,7 @@ public class PosCheckoutController {
     @Transactional
     public CheckoutResponse checkout(@PathVariable Long businessId, @Valid @RequestBody CheckoutRequest req) {
         // Serialize retries with the same idempotency key before checking the ledger.
-        var member = access.require(businessId);
+        var member = access.requirePermissionAndReturnMember(businessId, "POS");
         jdbc.query("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", rs -> null,
                 businessId + ":" + req.requestKey());
 
@@ -85,6 +85,7 @@ public class PosCheckoutController {
                 req.shiftId(), businessId);
         if (shift.isEmpty()) throw ApiException.conflict("Open the cashier shift before checkout");
         long cashier = ((Number) shift.get(0).get("opened_by")).longValue();
+        access.requireShiftAccess(businessId, req.shiftId());
         if (cashier != CurrentUser.id() && !("OWNER".equals(member.getRole()) || "ADMIN".equals(member.getRole()))) {
             throw ApiException.forbidden("Only the cashier who opened this shift or a manager can checkout");
         }

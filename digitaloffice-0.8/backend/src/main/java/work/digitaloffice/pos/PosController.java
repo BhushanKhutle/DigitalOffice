@@ -30,7 +30,8 @@ public class PosController {
 
  @GetMapping("/terminals") @Transactional(readOnly=true)
  public List<Map<String,Object>> terminals(@PathVariable Long businessId) {
-  access.require(businessId);
+  var member=access.requirePermissionAndReturnMember(businessId, "POS");
+  if ("STAFF".equals(member.getRole())) return jdbc.queryForList("SELECT t.id, t.terminal_code AS code, t.name, t.active, t.created_at AS \"createdAt\" FROM do_pos_terminals t JOIN do_pos_counter_cashiers cc ON cc.terminal_id=t.id AND cc.business_id=t.business_id AND cc.user_id=? AND cc.active=TRUE WHERE t.business_id=? AND t.active=TRUE ORDER BY t.name,t.id", CurrentUser.id(), businessId);
   return jdbc.queryForList("SELECT id, terminal_code AS code, name, active, created_at AS \"createdAt\" FROM do_pos_terminals WHERE business_id=? ORDER BY name,id", businessId);
  }
  @PostMapping("/terminals") @Transactional
@@ -51,13 +52,14 @@ public class PosController {
  }
  @GetMapping("/shifts/active") @Transactional(readOnly=true)
  public Map<String,Object> activeShift(@PathVariable Long businessId,@RequestParam Long terminalId) {
-  access.require(businessId);
+  access.requireAssignedCounter(businessId, terminalId);
   List<Map<String,Object>> rows=jdbc.queryForList("SELECT s.id,s.terminal_id AS \"terminalId\",t.name AS \"terminalName\",s.opened_by AS \"openedBy\",s.opened_at AS \"openedAt\",s.opening_cash AS \"openingCash\",s.status FROM do_pos_shifts s JOIN do_pos_terminals t ON t.id=s.terminal_id AND t.business_id=s.business_id WHERE s.business_id=? AND s.terminal_id=? AND s.status='OPEN'",businessId,terminalId);
   return rows.isEmpty()?Map.of():rows.get(0);
  }
  @PostMapping("/shifts/open") @Transactional
  public Map<String,Object> openShift(@PathVariable Long businessId,@Valid @RequestBody OpenShiftRequest req) {
-  access.require(businessId); Long userId=CurrentUser.id();
+  access.requirePermission(businessId, "POS"); Long userId=CurrentUser.id();
+  access.requireAssignedCounter(businessId, req.terminalId());
   if(jdbc.queryForList("SELECT id FROM do_pos_terminals WHERE id=? AND business_id=? AND active=TRUE",Long.class,req.terminalId(),businessId).isEmpty()) throw ApiException.notFound("Active POS terminal");
   try {
    Map<String,Object> row=jdbc.queryForMap("INSERT INTO do_pos_shifts(business_id,terminal_id,opened_by,opening_cash) VALUES(?,?,?,?) RETURNING id,terminal_id AS \"terminalId\",opened_by AS \"openedBy\",opened_at AS \"openedAt\",opening_cash AS \"openingCash\",status",businessId,req.terminalId(),userId,req.openingCash());
@@ -67,7 +69,7 @@ public class PosController {
 
  @GetMapping("/shifts/{shiftId}/cash-summary") @Transactional(readOnly=true)
  public Map<String,Object> cashSummary(@PathVariable Long businessId,@PathVariable Long shiftId) {
-  access.require(businessId);
+  access.requireShiftAccess(businessId, shiftId);
   List<Map<String,Object>> rows=jdbc.queryForList(
    "SELECT s.id,s.status,s.opening_cash AS \"openingCash\", " +
    "COALESCE(SUM(p.amount) FILTER (WHERE UPPER(p.mode)='CASH'),0) AS \"cashSales\", " +
@@ -84,7 +86,8 @@ public class PosController {
 
  @PostMapping("/shifts/{shiftId}/close") @Transactional
  public Map<String,Object> closeShift(@PathVariable Long businessId,@PathVariable Long shiftId,@Valid @RequestBody CloseShiftRequest req) {
-  var member=access.require(businessId); Long userId=CurrentUser.id();
+  var member=access.requirePermissionAndReturnMember(businessId, "POS"); Long userId=CurrentUser.id();
+  access.requireShiftAccess(businessId, shiftId);
   List<Map<String,Object>> rows=jdbc.queryForList("SELECT id,opened_by,status FROM do_pos_shifts WHERE id=? AND business_id=? FOR UPDATE",shiftId,businessId);
   if(rows.isEmpty()) throw ApiException.notFound("POS shift"); Map<String,Object> current=rows.get(0);
   if(!"OPEN".equals(current.get("status"))) throw ApiException.conflict("This shift is already closed");

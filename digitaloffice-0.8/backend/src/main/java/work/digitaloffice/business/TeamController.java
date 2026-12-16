@@ -1,5 +1,7 @@
 package work.digitaloffice.business;
 
+import jakarta.validation.constraints.NotNull;
+
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
@@ -63,6 +65,43 @@ public class TeamController {
     }
 
     public record StaffFinancialsRequest(boolean allowed) {}
+
+
+    public record PermissionsRequest(@jakarta.validation.constraints.NotNull java.util.Set<
+            @NotBlank @Pattern(regexp = "DASHBOARD|CUSTOMERS|SUPPLIERS|PRODUCTS|INVOICES|QUOTATIONS|PURCHASES|POS|POS_REPORTS|BUSINESS_REPORTS|TEAM|SETTINGS")
+            String> permissions) {}
+    public record CounterCashierRequest(@NotNull Long userId, boolean active) {}
+
+    @GetMapping("/permissions/catalog")
+    public Map<String, Object> permissionCatalog(@PathVariable Long businessId) {
+        return team.permissionCatalog(businessId);
+    }
+
+    @GetMapping("/{memberId}/permissions")
+    public Map<String, Object> memberPermissions(@PathVariable Long businessId, @PathVariable Long memberId) {
+        return team.memberPermissions(businessId, memberId);
+    }
+
+    @PutMapping("/{memberId}/permissions")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void setMemberPermissions(@PathVariable Long businessId, @PathVariable Long memberId,
+                                     @Valid @RequestBody PermissionsRequest req) {
+        team.setMemberPermissions(businessId, memberId, req.permissions());
+    }
+
+    @GetMapping("/pos/counter-cashiers")
+    public Map<String, Object> counterCashiers(@PathVariable Long businessId,
+            @org.springframework.web.bind.annotation.RequestParam Long terminalId) {
+        return team.counterCashiers(businessId, terminalId);
+    }
+
+    @PutMapping("/pos/counter-cashiers")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void setCounterCashier(@PathVariable Long businessId,
+            @org.springframework.web.bind.annotation.RequestParam Long terminalId,
+            @Valid @RequestBody CounterCashierRequest req) {
+        team.setCounterCashier(businessId, terminalId, req.userId(), req.active());
+    }
 
     /** Owner only. */
     @PutMapping("/staff-financials")
