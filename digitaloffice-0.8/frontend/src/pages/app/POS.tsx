@@ -144,7 +144,7 @@ export default function POS() {
         !Number.isFinite(digital) ||
         cash < 0 ||
         digital < 0 ||
-        cash + digital + 0.001 < totals.grand
+        Math.abs(cash + digital - totals.grand) > 0.01
       ) {
         setError('Enter valid non-negative split amounts that cover the bill total.');
         return;
@@ -320,7 +320,7 @@ export default function POS() {
               </div>
             )}
             <Button className="w-full !min-h-12 !rounded-xl" onClick={checkout} loading={busy}
-              disabled={!shift || !cart.length || busy || (paymentMode === 'SPLIT' ? (Number(splitCash || 0) + Number(splitDigital || 0) < totals.grand || (Number(splitDigital || 0) > 0 && !digitalConfirmed)) : ((paymentMode === 'UPI' || paymentMode === 'CARD') && !digitalConfirmed))}>
+              disabled={!shift || !cart.length || busy || (paymentMode === 'SPLIT' ? (Math.abs(Number(splitCash || 0) + Number(splitDigital || 0) - totals.grand) > 0.01 || (Number(splitDigital || 0) > 0 && !digitalConfirmed)) : ((paymentMode === 'UPI' || paymentMode === 'CARD') && !digitalConfirmed))}>
               {busy ? 'Processing transaction...' : `Complete payment · ${inr(totals.grand)}`}
             </Button>
             <p className="text-center text-[10px] leading-4 text-slate-400">Invoice, tender records and stock deduction are committed together. UPI/Card are recorded as manually confirmed payments; no payment gateway is connected.</p>
