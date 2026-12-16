@@ -9,6 +9,7 @@ import type { Customer, ProductView } from '../../lib/types';
 
 interface Terminal { id: number; code: string; name: string; active: boolean }
 interface Shift { id: number; terminalId: number; openedBy: number; openedAt: string; openingCash: number; status: 'OPEN' | 'CLOSED' }
+interface ShiftCashSummary { openingCash: number; cashSales: number; upiSales: number; cardSales: number; totalSales: number; expectedClosingCash: number }
 interface CartLine { product: ProductView; quantity: string; discountPercent: string }
 type PaymentMode = 'CASH' | 'UPI' | 'CARD' | 'SPLIT';
 
@@ -47,6 +48,7 @@ export default function POS() {
   const [category, setCategory] = useState('all');
   const [openingCash, setOpeningCash] = useState('0');
   const [closingCash, setClosingCash] = useState('');
+  const [cashSummary, setCashSummary] = useState<ShiftCashSummary | null>(null);
   const [paymentMode, setPaymentMode] = useState<PaymentMode>('CASH');
   const [amountReceived, setAmountReceived] = useState('');
   const [splitCash, setSplitCash] = useState('');
@@ -57,6 +59,7 @@ export default function POS() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [completedInvoice, setCompletedInvoice] = useState<{ id: number; number: string; total: number } | null>(null);
 
   const load = async () => {
     setLoading(true); setError('');
@@ -121,7 +124,7 @@ export default function POS() {
   const closeShift = async () => {
     if (!shift) return;
     setBusy(true); setError('');
-    try { await api(biz(`/pos/shifts/${shift.id}/close`), { method: 'POST', body: { closingCash: Number(closingCash || 0), notes: null } }); setShift(null); setClosingCash(''); setCart([]); setAmountReceived(''); }
+    try { await api(biz(`/pos/shifts/${shift.id}/close`), { method: 'POST', body: { actualCash: Number(closingCash || 0), notes: null } }); setShift(null); setClosingCash(''); setCashSummary(null); setCart([]); setAmountReceived(''); }
     catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
   };
 
@@ -170,11 +173,24 @@ export default function POS() {
       setNotice(`Invoice ${result.invoiceNumber} completed. Change due ${inr(result.changeDue)}.`);
       setCart([]); setAmountReceived(''); setSplitCash(''); setSplitDigital('');
       setCheckoutKey(createCheckoutKey());
-      window.location.assign(`/app/invoices/${result.invoiceId}`);
+      setCompletedInvoice({ id: result.invoiceId, number: result.invoiceNumber, total: result.grandTotal });
     } catch (e) {
       setError(errorMessage(e));
     } finally { setBusy(false); }
   };
+
+
+  useEffect(() => {
+    if (!shift) { setCashSummary(null); return; }
+    let alive = true;
+    const loadSummary = async () => {
+      try { const data = await api<ShiftCashSummary>(biz(`/pos/shifts/${shift.id}/cash-summary`)); if (alive) setCashSummary(data); }
+      catch (e) { if (alive) setError(errorMessage(e)); }
+    };
+    void loadSummary();
+    const timer = window.setInterval(() => { void loadSummary(); }, 15000);
+    return () => { alive = false; window.clearInterval(timer); };
+  }, [shift?.id]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -198,42 +214,47 @@ export default function POS() {
 
     {error && <Alert>{error}</Alert>}
     {notice && <Alert kind="info">{notice}</Alert>}
+    {completedInvoice && <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/40 p-4">
+      <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+        <div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-emerald-100 text-2xl text-emerald-700">✓</div>
+        <h2 className="mt-3 text-center text-xl font-bold text-slate-900">Payment completed</h2>
+        <p className="mt-1 text-center text-sm text-slate-500">Invoice {completedInvoice.number} · {inr(completedInvoice.total)}</p>
+        <div className="mt-6 grid grid-cols-2 gap-3">
+          <Button className="w-full" onClick={() => { window.open(`/app/invoices/${completedInvoice.id}?print=1`, '_blank'); setCompletedInvoice(null); }}>Print Bill</Button>
+          <Button className="w-full" variant="secondary" onClick={() => setCompletedInvoice(null)}>Ignore</Button>
+        </div>
+      </div>
+    </div>}
 
     {!terminals.length ? <Card title="Set up your first POS terminal"><p className="mb-3 text-sm text-slate-600">{isManager ? 'Create a counter to start cashier shifts.' : 'Ask your business owner or admin to create a POS terminal.'}</p>{isManager && <Button onClick={createTerminal} loading={busy}>Create Main Counter</Button>}</Card> : <>
       <div className="grid gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-3 sm:grid-cols-[minmax(180px,1fr)_minmax(180px,1fr)_auto] sm:items-end sm:p-4">
         <Field label="POS terminal"><select className={inputCls} value={terminalId} onChange={e => setTerminalId(e.target.value)}>{terminals.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select></Field>
-        {shift ? <div className="flex min-h-11 items-center justify-between rounded-lg border border-emerald-200 bg-emerald-50 px-3"><div><Badge tone="green" dot>Shift open</Badge><div className="mt-1 text-xs text-emerald-800">Opening cash {inr(shift.openingCash)}</div></div><div className="flex items-center gap-2"><input className={`${inputCls} max-w-32`} type="number" min="0" step="0.01" placeholder="Closing cash" value={closingCash} onChange={e => setClosingCash(e.target.value)} aria-label="Closing cash"/><Button variant="secondary" onClick={closeShift} loading={busy} disabled={closingCash === ''}>Close shift</Button></div></div> : <Field label="Opening cash"><input className={inputCls} type="number" min="0" step="0.01" value={openingCash} onChange={e => setOpeningCash(e.target.value)} /></Field>}
+        {shift ? <div className="space-y-3 rounded-lg border border-emerald-200 bg-emerald-50 p-3"><div className="flex flex-wrap items-end justify-between gap-2"><div><Badge tone="green" dot>Shift open</Badge><div className="mt-1 text-xs text-emerald-800">Opening cash {inr(shift.openingCash)}</div></div><div className="flex items-end gap-2"><Field label="Actual cash counted"><input className={`${inputCls} w-36`} type="number" min="0" step="0.01" placeholder="Counted cash" value={closingCash} onChange={e => setClosingCash(e.target.value)} aria-label="Actual cash counted"/></Field><Button variant="secondary" onClick={closeShift} loading={busy} disabled={closingCash === '' || !cashSummary}>Close shift</Button></div></div>{cashSummary ? <div className="grid grid-cols-2 gap-2 text-xs text-emerald-950 sm:grid-cols-3"><div>Cash sales <b className="block">{inr(cashSummary.cashSales)}</b></div><div>UPI sales <b className="block">{inr(cashSummary.upiSales)}</b></div><div>Card sales <b className="block">{inr(cashSummary.cardSales)}</b></div><div>Total sales <b className="block">{inr(cashSummary.totalSales)}</b></div><div className="col-span-2 rounded-lg bg-white/70 p-2 sm:col-span-1">Expected drawer cash <b className="block text-base">{inr(cashSummary.expectedClosingCash)}</b></div></div> : <div className="text-xs text-emerald-800">Loading shift sales summary…</div>}</div> : <Field label="Opening cash"><input className={inputCls} type="number" min="0" step="0.01" value={openingCash} onChange={e => setOpeningCash(e.target.value)} /></Field>}
         {!shift && <Button onClick={openShift} loading={busy} disabled={!terminalId}>Open cashier shift</Button>}
       </div>
 
-      <div className="grid min-w-0 gap-4 xl:grid-cols-[190px_minmax(0,1fr)_minmax(350px,410px)]">
-        <aside className={`${panel} h-fit p-3`}>
-          <div className="px-2 pb-3 pt-1"><div className={smallLabel}>Browse</div><h2 className="mt-1 text-base font-semibold">Categories</h2></div>
-          <div className="space-y-1">
-            <button type="button" onClick={() => setCategory('all')} className={`flex min-h-10 w-full items-center justify-between rounded-xl px-3 text-left text-sm font-medium ${category === 'all' ? 'bg-blue-50 text-blue-700 ring-1 ring-blue-100' : 'text-slate-600 hover:bg-slate-50'}`}><span>All products</span><span className="text-xs text-slate-400">{products.filter(p => p.product.active).length}</span></button>
-            {categories.map(c => <button key={c.id} type="button" onClick={() => setCategory(c.id)} className={`flex min-h-10 w-full items-center justify-between rounded-xl px-3 text-left text-sm ${category === c.id ? 'bg-blue-50 font-semibold text-blue-700 ring-1 ring-blue-100' : 'text-slate-600 hover:bg-slate-50'}`}><span>{c.label}</span><span className="text-xs text-slate-400">{products.filter(p => p.product.active && String(p.product.categoryId ?? '') === c.id).length}</span></button>)}
-            <button type="button" onClick={() => setCategory('services')} className={`flex min-h-10 w-full items-center rounded-xl px-3 text-left text-sm ${category === 'services' ? 'bg-blue-50 font-semibold text-blue-700' : 'text-slate-600 hover:bg-slate-50'}`}>Services</button>
-          </div>
-          <div className="mt-5 rounded-xl bg-slate-50 p-3"><div className={smallLabel}>Quick keys</div><div className="mt-2 space-y-2 text-xs text-slate-600"><div className="flex justify-between"><span>Product search</span><kbd className="rounded bg-white px-1.5 py-0.5 ring-1 ring-slate-200">F2</kbd></div><div className="flex justify-between"><span>Customer</span><kbd className="rounded bg-white px-1.5 py-0.5 ring-1 ring-slate-200">F3</kbd></div><div className="flex justify-between"><span>Checkout notice</span><kbd className="rounded bg-white px-1.5 py-0.5 ring-1 ring-slate-200">F4</kbd></div><div className="flex justify-between"><span>Clear filters</span><kbd className="rounded bg-white px-1.5 py-0.5 ring-1 ring-slate-200">Esc</kbd></div></div></div>
-        </aside>
-
+      <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(360px,420px)]">
         <section className="min-w-0 space-y-3">
           <div className={`${panel} p-4`}>
             <div className="flex flex-wrap items-center justify-between gap-2"><div><div className={smallLabel}>Product catalogue</div><h2 className="mt-1 text-lg font-semibold">Find products</h2></div><Badge tone="indigo">{visible.length} available</Badge></div>
-            <div className="mt-3"><BarcodeScanBar lookupPath={code => biz(`/products/lookup?code=${encodeURIComponent(code)}`)} onProduct={add}/></div>
-            <div className="relative mt-3"><span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">⌕</span><input id="pos-product-search" className={`${inputCls} pl-9`} placeholder="Search product name, SKU or barcode..." value={search} onChange={e => setSearch(e.target.value)}/></div>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button type="button" onClick={() => setCategory('all')} className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${category === 'all' ? 'border-indigo-600 bg-indigo-50 text-indigo-700' : 'border-slate-200 bg-white text-slate-600'}`}>All products</button>
+              {categories.map(c => <button key={c.id} type="button" onClick={() => setCategory(c.id)} className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${category === c.id ? 'border-indigo-600 bg-indigo-50 text-indigo-700' : 'border-slate-200 bg-white text-slate-600'}`}>{c.label}</button>)}
+              <button type="button" onClick={() => setCategory('services')} className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${category === 'services' ? 'border-indigo-600 bg-indigo-50 text-indigo-700' : 'border-slate-200 bg-white text-slate-600'}`}>Services</button>
+            </div>
+            <div className="mt-3 grid gap-2 lg:grid-cols-[minmax(0,1fr)_minmax(240px,0.9fr)]"><BarcodeScanBar lookupPath={code => biz(`/products/lookup?code=${encodeURIComponent(code)}`)} onProduct={add}/></div>
+            <div className="relative"><span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">⌕</span><input id="pos-product-search" className={`${inputCls} pl-9`} placeholder="Search product name, SKU or barcode..." value={search} onChange={e => setSearch(e.target.value)}/></div>
           </div>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 2xl:grid-cols-3">
-            {visible.filter(p => category !== 'services' || p.product.service).map(p => <button key={p.product.id} type="button" onClick={() => add(p)} disabled={!p.product.service && Number(p.stock) <= 0} className="group flex min-h-[158px] flex-col rounded-2xl border border-slate-200 bg-white p-3 text-left shadow-[0_2px_8px_rgba(15,23,42,0.03)] transition hover:border-blue-300 hover:shadow-md disabled:cursor-not-allowed disabled:opacity-50 sm:p-4">
-              <div className="flex w-full items-start justify-between gap-2"><span className="grid h-10 w-10 place-items-center rounded-xl bg-blue-50 text-lg text-blue-700">{p.product.service ? '◇' : '▦'}</span>{p.product.service ? <Badge tone="indigo">Service</Badge> : <Badge tone={p.stock <= p.product.lowStockThreshold ? 'amber' : 'green'}>{num(p.stock, 2)} in stock</Badge>}</div>
-              <div className="mt-3 line-clamp-2 min-h-10 text-sm font-semibold leading-5 text-slate-800">{p.product.name}</div>
-              <div className="mt-auto flex items-end justify-between gap-2 pt-3"><div><div className="text-base font-bold tabular-nums text-slate-900">{inr(p.product.salePrice)}</div><div className="text-[11px] text-slate-400">per {p.product.unit}</div></div><span className="rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white group-hover:bg-blue-700">+ Add</span></div>
+          <div className="grid max-h-[calc(100vh-340px)] grid-cols-2 gap-2 overflow-y-auto pr-1 sm:grid-cols-3 2xl:grid-cols-4">
+            {visible.filter(p => category !== 'services' || p.product.service).map(p => <button key={p.product.id} type="button" onClick={() => add(p)} disabled={!p.product.service && Number(p.stock) <= 0} className="group flex min-h-[112px] flex-col rounded-xl border border-slate-200 bg-white p-3 text-left transition hover:border-indigo-300 hover:bg-indigo-50/30 disabled:cursor-not-allowed disabled:opacity-50">
+              <div className="flex items-start justify-between gap-2"><div className="line-clamp-2 text-sm font-semibold leading-5 text-slate-800">{p.product.name}</div>{p.product.service ? <Badge tone="indigo">Service</Badge> : <span className={`shrink-0 text-[10px] font-medium ${p.stock <= p.product.lowStockThreshold ? 'text-amber-700' : 'text-emerald-700'}`}>{num(p.stock, 2)} left</span>}</div>
+              <div className="mt-auto flex items-end justify-between gap-2 pt-3"><div><div className="text-base font-bold tabular-nums text-slate-900">{inr(p.product.salePrice)}</div><div className="text-[11px] text-slate-400">per {p.product.unit}</div></div><span className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white group-hover:bg-indigo-700">+ Add</span></div>
             </button>)}
             {!visible.length && <div className={`${panel} col-span-full p-8 text-center text-sm text-slate-500`}>No matching active products. Try another search or category.</div>}
           </div>
         </section>
 
-        <aside className={`${panel} flex min-w-0 flex-col xl:sticky xl:top-4 xl:max-h-[calc(100vh-2rem)]`}>
+        <aside className={`${panel} flex min-w-0 flex-col xl:sticky xl:top-4 xl:max-h-[calc(100vh-2rem)] xl:self-start`}>
           <div className="flex items-center justify-between border-b border-slate-100 px-4 py-4"><div><div className={smallLabel}>Current transaction</div><h2 className="mt-1 text-base font-semibold">Billing cart <span className="text-sm font-normal text-slate-400">({cart.length})</span></h2></div><button type="button" onClick={() => { setCart([]); setAmountReceived(''); }} disabled={!cart.length} className="text-xs font-semibold text-rose-600 hover:text-rose-700 disabled:opacity-40">Clear cart</button></div>
           <div className="border-b border-slate-100 p-4"><div className="mb-2 flex items-center justify-between"><label htmlFor="pos-customer" className="text-xs font-semibold text-slate-600">Customer</label><span className="text-[11px] text-slate-400">GST-aware billing</span></div><select id="pos-customer" className={inputCls} value={customerId} onChange={e => setCustomerId(e.target.value)} disabled={!shift}><option value="">Walk-in customer</option>{customers.map(c => <option key={c.id} value={c.id}>{c.name}{c.phone ? ` · ${c.phone}` : ''}</option>)}</select></div>
           <div className="min-h-28 flex-1 space-y-3 overflow-y-auto p-4 xl:min-h-0">

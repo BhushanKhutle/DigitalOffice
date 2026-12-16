@@ -24,7 +24,7 @@ public class PosController {
  public record TerminalRequest(@NotBlank @Pattern(regexp="^[A-Za-z0-9_-]{2,40}$") String code,
    @NotBlank @Size(max=100) String name, Boolean active) {}
  public record OpenShiftRequest(@NotNull Long terminalId, @NotNull @DecimalMin("0") BigDecimal openingCash) {}
- public record CloseShiftRequest(@NotNull @DecimalMin("0") BigDecimal closingCash, @Size(max=500) String notes) {}
+ public record CloseShiftRequest(@NotNull @DecimalMin("0") BigDecimal actualCash, @Size(max=500) String notes) {}
  private final JdbcTemplate jdbc; private final BusinessAccessService access; private final AuditService audit;
  public PosController(JdbcTemplate jdbc, BusinessAccessService access, AuditService audit) { this.jdbc=jdbc; this.access=access; this.audit=audit; }
 
@@ -64,6 +64,24 @@ public class PosController {
    audit.log(businessId,userId,"POS_SHIFT",((Number)row.get("id")).longValue(),"OPEN",Map.of("terminalId",req.terminalId(),"openingCash",req.openingCash())); return row;
   } catch(DataIntegrityViolationException e) { throw ApiException.conflict("This terminal already has an open shift. Close it before opening another."); }
  }
+
+ @GetMapping("/shifts/{shiftId}/cash-summary") @Transactional(readOnly=true)
+ public Map<String,Object> cashSummary(@PathVariable Long businessId,@PathVariable Long shiftId) {
+  access.require(businessId);
+  List<Map<String,Object>> rows=jdbc.queryForList(
+   "SELECT s.id,s.status,s.opening_cash AS \"openingCash\", " +
+   "COALESCE(SUM(p.amount) FILTER (WHERE UPPER(p.mode)='CASH'),0) AS \"cashSales\", " +
+   "COALESCE(SUM(p.amount) FILTER (WHERE UPPER(p.mode)='UPI'),0) AS \"upiSales\", " +
+   "COALESCE(SUM(p.amount) FILTER (WHERE UPPER(p.mode)='CARD'),0) AS \"cardSales\", " +
+   "COALESCE(SUM(p.amount),0) AS \"totalSales\", " +
+   "s.opening_cash + COALESCE(SUM(p.amount) FILTER (WHERE UPPER(p.mode)='CASH'),0) AS \"expectedClosingCash\" " +
+   "FROM do_pos_shifts s LEFT JOIN do_pos_checkouts c ON c.shift_id=s.id " +
+   "LEFT JOIN do_invoice_payments p ON p.invoice_id=c.invoice_id " +
+   "WHERE s.id=? AND s.business_id=? GROUP BY s.id,s.status,s.opening_cash", shiftId,businessId);
+  if(rows.isEmpty()) throw ApiException.notFound("POS shift");
+  return rows.get(0);
+ }
+
  @PostMapping("/shifts/{shiftId}/close") @Transactional
  public Map<String,Object> closeShift(@PathVariable Long businessId,@PathVariable Long shiftId,@Valid @RequestBody CloseShiftRequest req) {
   var member=access.require(businessId); Long userId=CurrentUser.id();
@@ -72,7 +90,10 @@ public class PosController {
   if(!"OPEN".equals(current.get("status"))) throw ApiException.conflict("This shift is already closed");
   long openedBy=((Number)current.get("opened_by")).longValue();
   if(openedBy!=userId && !("OWNER".equals(member.getRole()) || "ADMIN".equals(member.getRole()))) throw ApiException.forbidden("Only the cashier who opened this shift or a manager can close it");
-  Map<String,Object> closed=jdbc.queryForMap("UPDATE do_pos_shifts SET status='CLOSED',closed_by=?,closed_at=now(),closing_cash=?,notes=?,updated_at=now() WHERE id=? AND business_id=? RETURNING id,terminal_id AS \"terminalId\",opened_by AS \"openedBy\",opened_at AS \"openedAt\",opening_cash AS \"openingCash\",closed_by AS \"closedBy\",closed_at AS \"closedAt\",closing_cash AS \"closingCash\",status,notes",userId,req.closingCash(),req.notes(),shiftId,businessId);
-  audit.log(businessId,userId,"POS_SHIFT",shiftId,"CLOSE",Map.of("closingCash",req.closingCash())); return closed;
+  Map<String,Object> totals=cashSummary(businessId,shiftId);
+  BigDecimal expected=(BigDecimal)totals.get("expectedClosingCash");
+  BigDecimal variance=req.actualCash().subtract(expected);
+  Map<String,Object> closed=jdbc.queryForMap("UPDATE do_pos_shifts SET status='CLOSED',closed_by=?,closed_at=now(),closing_cash=?,expected_closing_cash=?,cash_variance=?,notes=?,updated_at=now() WHERE id=? AND business_id=? RETURNING id,terminal_id AS \"terminalId\",opened_by AS \"openedBy\",opened_at AS \"openedAt\",opening_cash AS \"openingCash\",closed_by AS \"closedBy\",closed_at AS \"closedAt\",closing_cash AS \"closingCash\",expected_closing_cash AS \"expectedClosingCash\",cash_variance AS \"cashVariance\",status,notes",userId,req.actualCash(),expected,variance,req.notes(),shiftId,businessId);
+  audit.log(businessId,userId,"POS_SHIFT",shiftId,"CLOSE",Map.of("actualCash",req.actualCash(),"expectedClosingCash",expected,"cashVariance",variance)); return closed;
  }
 }

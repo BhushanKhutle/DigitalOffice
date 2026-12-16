@@ -119,8 +119,8 @@ public class PosCheckoutController {
                     t.mode(), t.reference()));
         }
         Invoice saved = invoices.get(businessId, invoice.getId());
-        jdbc.update("INSERT INTO do_pos_checkouts(business_id,request_key,invoice_id,created_by) VALUES(?,?,?,?)",
-                businessId, req.requestKey(), saved.getId(), CurrentUser.id());
+        jdbc.update("INSERT INTO do_pos_checkouts(business_id,request_key,invoice_id,created_by,shift_id) VALUES(?,?,?,?,?)",
+                businessId, req.requestKey(), saved.getId(), CurrentUser.id(), req.shiftId());
         return new CheckoutResponse(saved.getId(), saved.getInvoiceNumber(), saved.getGrandTotal(),
                 saved.getAmountPaid(), change.max(BigDecimal.ZERO), saved.getPaymentStatus(), false);
     }

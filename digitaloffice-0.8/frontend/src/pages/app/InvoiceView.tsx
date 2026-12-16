@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { CreditNoteDialog } from '../../components/CreditNoteDialog';
 import { useDialogs } from '../../components/Dialog';
 import { PaymentsList } from '../../components/PaymentsList';
@@ -17,6 +17,7 @@ export default function InvoiceView() {
   const { business, isManager } = useBusiness();
   const biz = useBizPath();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const [inv, setInv] = useState<Invoice | null>(null);
   const [error, setError] = useState('');
   const [pay, setPay] = useState({ amount: '', mode: 'UPI', paidOn: isoDate(), reference: '' });
@@ -32,6 +33,12 @@ export default function InvoiceView() {
     api<InvoiceSummary[]>(biz(`/invoices/${id}/credit-notes`)).then(setCreditNotes).catch(() => setCreditNotes([]));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, business?.id]);
+
+  useEffect(() => {
+    if (!inv || searchParams.get('print') !== '1') return;
+    const timer = window.setTimeout(() => window.print(), 600);
+    return () => window.clearTimeout(timer);
+  }, [inv, searchParams]);
 
   const act = async (fn: () => Promise<Invoice>, goTo = false) => {
     setError('');
