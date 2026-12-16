@@ -31,6 +31,9 @@ export default function POS() {
   const [closingCash, setClosingCash] = useState('');
   const [paymentMode, setPaymentMode] = useState<PaymentMode>('CASH');
   const [amountReceived, setAmountReceived] = useState('');
+  const [splitCash, setSplitCash] = useState('');
+  const [splitDigital, setSplitDigital] = useState('');
+  const [checkoutKey, setCheckoutKey] = useState(() => crypto.randomUUID());
   const [clock, setClock] = useState(() => new Date());
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -104,17 +107,68 @@ export default function POS() {
     catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
   };
 
+  const checkout = async () => {
+    if (!shift || !cart.length || busy) return;
+    setBusy(true); setError(''); setNotice('');
+    try {
+      const tenderList = paymentMode === 'SPLIT'
+        ? [
+            ...(Number(splitCash) > 0 ? [{ amount: Number(splitCash), mode: 'CASH', reference: '' }] : []),
+            ...(Number(splitDigital) > 0 ? [{ amount: Number(splitDigital), mode: 'UPI', reference: '' }] : []),
+          ]
+        : [{ amount: paymentMode === 'CASH' ? Number(amountReceived || 0) : Number(amountReceived || 0),
+             mode: paymentMode, reference: '' }];
+      const tenderTotal = tenderList.reduce((sum, t) => sum + t.amount, 0);
+      if (!Number.isFinite(tenderTotal) || tenderTotal + 0.001 < totals.grand) {
+        throw new Error(`Amount received must cover ${inr(totals.grand)}.`);
+      }
+      if (paymentMode === 'SPLIT' && tenderList.some(t => t.mode !== 'CASH') &&
+          tenderList.filter(t => t.mode !== 'CASH').reduce((a, t) => a + t.amount, 0) > totals.grand) {
+        throw new Error('UPI/Card portion cannot exceed the invoice total.');
+      }
+      const invoiceRequest = {
+        customerId: customerId ? Number(customerId) : null,
+        customerName: customer?.name || 'Walk-in Customer',
+        customerGstin: customer?.gstin || '',
+        customerAddress: customer?.billingAddress || '',
+        placeOfSupplyStateCode: placeOfSupply || business?.stateCode || '',
+        invoiceDate: new Date().toISOString().slice(0, 10),
+        dueDate: null,
+        notes: `POS checkout · Shift ${shift.id}`,
+        items: cart.map(line => ({
+          productId: line.product.product.id,
+          description: line.product.product.name,
+          hsnSac: line.product.product.hsnSac || '',
+          quantity: Number(line.quantity),
+          unit: line.product.product.unit,
+          unitPrice: Number(line.product.product.salePrice),
+          discount: 0,
+          discountPercent: Number(line.discountPercent),
+          taxRate: Number(line.product.product.taxRate),
+        })),
+      };
+      const result = await api<{ invoiceId: number; invoiceNumber: string; grandTotal: number; amountPaid: number; changeDue: number; paymentStatus: string; replayed: boolean }>(
+        biz('/pos/checkout'), { method: 'POST', body: { requestKey: checkoutKey, shiftId: shift.id, invoice: invoiceRequest, tenders: tenderList } });
+      setNotice(`Invoice ${result.invoiceNumber} completed. Change due ${inr(result.changeDue)}.`);
+      setCart([]); setAmountReceived(''); setSplitCash(''); setSplitDigital('');
+      setCheckoutKey(crypto.randomUUID());
+      window.location.assign(`/app/invoices/${result.invoiceId}`);
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally { setBusy(false); }
+  };
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement || event.target instanceof HTMLTextAreaElement) return;
       if (event.key === 'F2') { event.preventDefault(); document.getElementById('pos-product-search')?.focus(); }
       if (event.key === 'F3') { event.preventDefault(); document.getElementById('pos-customer')?.focus(); }
-      if (event.key === 'F4') { event.preventDefault(); setNotice('Checkout is not available yet. This screen is currently a billing preview only.'); }
+      if (event.key === 'F4') { event.preventDefault(); void checkout(); }
       if (event.key === 'Escape') { setSearch(''); setCategory('all'); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [checkout]);
 
   if (loading) return <Spinner label="Loading POS workspace..." />;
 
@@ -171,9 +225,19 @@ export default function POS() {
           <div className="space-y-3 border-t border-slate-100 bg-slate-50/70 p-4">
             <div className="space-y-2 text-sm"><div className="flex justify-between text-slate-500"><span>Items · {num(itemCount, 3)}</span><span>{inr(totals.subtotal)}</span></div><div className="flex justify-between text-slate-500"><span>Discount</span><span>− {inr(totals.discount)}</span></div>{intra ? <><div className="flex justify-between text-slate-500"><span>CGST</span><span>{inr(totals.cgst)}</span></div><div className="flex justify-between text-slate-500"><span>SGST</span><span>{inr(totals.sgst)}</span></div></> : <div className="flex justify-between text-slate-500"><span>IGST</span><span>{inr(totals.igst)}</span></div>}<div className="flex justify-between border-t border-slate-200 pt-2 text-base font-bold text-slate-900"><span>Grand total</span><span className="tabular-nums">{inr(totals.grand)}</span></div></div>
             <div><div className="mb-2 text-xs font-semibold text-slate-600">Payment method preview</div><div className="grid grid-cols-4 gap-1.5">{(['CASH','UPI','CARD','SPLIT'] as PaymentMode[]).map(mode => <button key={mode} type="button" onClick={() => setPaymentMode(mode)} className={`min-h-9 rounded-lg border px-1 text-[11px] font-semibold ${paymentMode === mode ? 'border-blue-600 bg-blue-50 text-blue-700' : 'border-slate-200 bg-white text-slate-500 hover:bg-slate-50'}`}>{mode === 'CASH' ? 'Cash' : mode === 'UPI' ? 'UPI' : mode === 'CARD' ? 'Card' : 'Split'}</button>)}</div></div>
-            <div className="grid grid-cols-2 gap-2"><Field label="Amount received"><input className={inputCls} type="number" min="0" step="0.01" value={amountReceived} onChange={e => setAmountReceived(e.target.value)} placeholder="0.00" disabled={!cart.length}/></Field><div className="rounded-xl border border-emerald-100 bg-emerald-50 px-3 py-2"><div className="text-[10px] font-semibold uppercase tracking-wide text-emerald-700">Change due</div><div className="mt-1 text-lg font-bold tabular-nums text-emerald-800">{inr(change)}</div></div></div>
-            <Button className="w-full !min-h-12 !rounded-xl !bg-slate-300 !text-slate-600 !shadow-none" disabled>Complete payment · Coming soon</Button>
-            <p className="text-center text-[10px] leading-4 text-slate-400">Preview only. No invoice, payment, stock deduction, print or PDF is created in this milestone.</p>
+            {paymentMode === 'SPLIT' ? (
+              <div className="grid grid-cols-2 gap-2">
+                <Field label="Cash tender"><input className={inputCls} type="number" min="0" step="0.01" value={splitCash} onChange={e => setSplitCash(e.target.value)} placeholder="0.00" disabled={!cart.length}/></Field>
+                <Field label="UPI tender"><input className={inputCls} type="number" min="0" step="0.01" value={splitDigital} onChange={e => setSplitDigital(e.target.value)} placeholder="0.00" disabled={!cart.length}/></Field>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-2"><Field label={paymentMode === 'CASH' ? 'Cash received' : `${paymentMode} amount`}><input className={inputCls} type="number" min="0" step="0.01" value={amountReceived} onChange={e => setAmountReceived(e.target.value)} placeholder="0.00" disabled={!cart.length}/></Field><div className="rounded-xl border border-emerald-100 bg-emerald-50 px-3 py-2"><div className="text-[10px] font-semibold uppercase tracking-wide text-emerald-700">Change due (cash)</div><div className="mt-1 text-lg font-bold tabular-nums text-emerald-800">{paymentMode === 'CASH' ? inr(change) : inr(0)}</div></div></div>
+            )}
+            <Button className="w-full !min-h-12 !rounded-xl" onClick={checkout} loading={busy}
+              disabled={!shift || !cart.length || busy || (paymentMode === 'SPLIT' ? (Number(splitCash || 0) + Number(splitDigital || 0) < totals.grand) : Number(amountReceived || 0) < totals.grand)}>
+              {busy ? 'Processing transaction...' : `Complete payment · ${inr(totals.grand)}`}
+            </Button>
+            <p className="text-center text-[10px] leading-4 text-slate-400">Invoice, tender records and stock deduction are committed together. UPI/Card are recorded as manually confirmed payments; no payment gateway is connected.</p>
           </div>
         </aside>
       </div>
