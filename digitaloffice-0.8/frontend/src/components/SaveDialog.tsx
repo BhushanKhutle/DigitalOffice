@@ -51,7 +51,7 @@ export function SaveDialog({ open, onClose, type, defaultTitle, current, getData
 
   return (
     <div className="no-print fixed inset-0 z-50 grid place-items-center bg-slate-900/40 p-4" onClick={onClose}>
-      <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl" onClick={(e) => e.stopPropagation()}>
+      <div className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-xl bg-white p-4 shadow-xl sm:p-6" onClick={(e) => e.stopPropagation()}>
         <h2 className="text-lg font-semibold">{saveAs ? 'Save a copy' : current ? 'Save changes' : 'Save to My Files'}</h2>
         {error && <div className="mt-3"><Alert>{error}</Alert></div>}
         <div className="mt-4 space-y-4">
@@ -70,7 +70,7 @@ export function SaveDialog({ open, onClose, type, defaultTitle, current, getData
             <p className="text-xs text-slate-500">This updates "{current.title}" (version {(current.version ?? 1) + 1}).</p>
           )}
         </div>
-        <div className="mt-6 flex justify-end gap-2">
+        <div className="mt-6 flex flex-wrap justify-end gap-2">
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
           <Button onClick={save} disabled={busy}>{busy ? 'Saving...' : 'Save'}</Button>
         </div>

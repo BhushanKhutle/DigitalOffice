@@ -14,7 +14,7 @@ function Btn({ onClick, active, title, children, disabled }: {
       disabled={disabled}
       onMouseDown={(e) => e.preventDefault()}
       onClick={onClick}
-      className={`h-8 min-w-8 rounded px-2 text-sm disabled:opacity-40 ${active ? 'bg-indigo-100 text-indigo-700' : 'text-slate-700 hover:bg-slate-100'}`}
+      className={`h-9 min-w-9 rounded px-2 text-sm disabled:opacity-40 ${active ? 'bg-indigo-100 text-indigo-700' : 'text-slate-700 hover:bg-slate-100'}`}
     >
       {children}
     </button>
@@ -22,7 +22,7 @@ function Btn({ onClick, active, title, children, disabled }: {
 }
 
 const Sep = () => <span className="mx-1 h-6 w-px bg-slate-200" />;
-const sel = 'h-8 rounded border border-slate-200 bg-white px-1 text-sm';
+const sel = 'h-9 max-w-full rounded border border-slate-200 bg-white px-2 text-sm';
 
 export function WriterToolbar({ editor, margin, onMargin }: { editor: Editor | null; margin: MarginKey; onMargin: (m: MarginKey) => void }) {
   if (!editor) return null;
@@ -61,7 +61,7 @@ export function WriterToolbar({ editor, margin, onMargin }: { editor: Editor | n
   const inTable = editor.isActive('table');
 
   return (
-    <div className="flex flex-wrap items-center gap-0.5 px-2 py-1">
+    <div className="flex flex-wrap items-center gap-1 px-2 py-2">
       <Btn title="Undo" onClick={() => chain().undo().run()} disabled={!editor.can().undo()}>↶</Btn>
       <Btn title="Redo" onClick={() => chain().redo().run()} disabled={!editor.can().redo()}>↷</Btn>
       <Sep />

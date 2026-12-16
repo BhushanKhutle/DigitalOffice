@@ -222,7 +222,7 @@ export default function SheetEditor() {
         </>
       }
     >
-      <div ref={hostRef} className="h-full bg-white" />
+      <div ref={hostRef} className="h-full min-w-0 overflow-hidden bg-white" />
       <SaveDialog
         key={dialog ?? 'closed'}
         open={dialog !== null}

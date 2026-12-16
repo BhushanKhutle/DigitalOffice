@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent } from 'react';
+import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import type { PDFPageProxy } from 'pdfjs-dist';
 import { PdfCanvas } from './PdfCanvas';
 import type { Annot, PdfProxy } from './pdfOps';
@@ -37,18 +37,21 @@ export function AnnotationLayer({ doc, page, rotation, scale, annots, tool, text
     };
   }, [doc, page, rotation, scale]);
 
-  const local = (e: MouseEvent) => {
+  const local = (
+      e: ReactPointerEvent<HTMLDivElement> | ReactMouseEvent<HTMLDivElement>
+    ) => {
     const r = overlay.current!.getBoundingClientRect();
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   };
   const toPdf = (x: number, y: number) => vp!.convertToPdfPoint(x, y) as [number, number];
 
-  const onDown = (e: MouseEvent) => {
+  const onDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (!vp || (tool !== 'highlight' && tool !== 'box')) return;
     const { x, y } = local(e);
+    e.currentTarget.setPointerCapture(e.pointerId);
     setDraft({ x1: x, y1: y, x2: x, y2: y });
   };
-  const onMove = (e: MouseEvent) => {
+  const onMove = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (!draft) return;
     const { x, y } = local(e);
     setDraft({ ...draft, x2: x, y2: y });
@@ -62,7 +65,7 @@ export function AnnotationLayer({ doc, page, rotation, scale, annots, tool, text
     }
     setDraft(null);
   };
-  const onClick = (e: MouseEvent) => {
+  const onClick = (e: ReactMouseEvent<HTMLDivElement>) => {
     if (!vp || tool !== 'text') return;
     const { x, y } = local(e);
     const text = prompt('Text to add (Latin characters only in the downloaded PDF)');
@@ -84,11 +87,11 @@ export function AnnotationLayer({ doc, page, rotation, scale, annots, tool, text
         <div
           ref={overlay}
           className="absolute left-0 top-0 select-none"
-          style={{ width: Math.floor(vp.width), height: Math.floor(vp.height), cursor, pointerEvents: tool === 'none' ? 'none' : 'auto' }}
-          onMouseDown={onDown}
-          onMouseMove={onMove}
-          onMouseUp={onUp}
-          onMouseLeave={onUp}
+          style={{ width: Math.floor(vp.width), height: Math.floor(vp.height), cursor, touchAction: tool === 'highlight' || tool === 'box' ? 'none' : 'manipulation', pointerEvents: tool === 'none' ? 'none' : 'auto' }}
+          onPointerDown={onDown}
+          onPointerMove={onMove}
+          onPointerUp={onUp}
+          onPointerCancel={onUp}
           onClick={onClick}
         >
           {annots.map((a) => {

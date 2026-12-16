@@ -123,7 +123,7 @@ export function ImportDialog({ title, columns, endpoint, templateName, onClose, 
 
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/40 p-4" onClick={onClose}>
-      <div className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-xl bg-white p-6 shadow-xl" onClick={(e) => e.stopPropagation()}>
+      <div className="max-h-[90dvh] w-full max-w-3xl overflow-y-auto rounded-xl bg-white p-4 shadow-xl sm:p-6" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between gap-4">
           <div>
             <h2 className="text-lg font-semibold">{title}</h2>
@@ -202,7 +202,7 @@ export function ImportDialog({ title, columns, endpoint, templateName, onClose, 
               </>
             )}
             {busy && <div className="mt-4"><Alert kind="info">{busy}</Alert></div>}
-            <div className="mt-6 flex justify-end gap-2">
+            <div className="mt-6 flex flex-wrap justify-end gap-2">
               <Button variant="secondary" onClick={onClose}>Cancel</Button>
               <Button onClick={runImport} disabled={!rows || missingRequired.length > 0 || !!busy}>Import {rows ? `${rows.length} rows` : ''}</Button>
             </div>
@@ -211,7 +211,7 @@ export function ImportDialog({ title, columns, endpoint, templateName, onClose, 
 
         {result && (
           <>
-            <div className="mt-4 grid grid-cols-4 gap-3 text-center">
+            <div className="mt-4 grid grid-cols-2 gap-2 text-center sm:grid-cols-4 sm:gap-3">
               {[['Created', result.created, 'text-emerald-700'], ['Updated', result.updated, 'text-indigo-700'],
                 ['Skipped (already exist)', result.skipped, 'text-slate-600'], ['Errors', result.rowErrors.length, 'text-rose-600']].map(([l, v, c]) => (
                 <div key={l as string} className="rounded-lg border border-slate-200 p-3">

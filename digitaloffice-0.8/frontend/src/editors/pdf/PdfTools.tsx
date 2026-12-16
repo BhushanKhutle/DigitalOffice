@@ -278,11 +278,11 @@ export default function PdfTools() {
           </div>
         </div>
       ) : (
-        <div className="flex h-full">
-          <aside className="w-56 shrink-0 overflow-y-auto border-r border-slate-200 bg-slate-50 p-3">
+        <div className="flex h-full min-h-0 flex-col md:flex-row">
+          <aside className="flex max-h-36 w-full shrink-0 gap-2 overflow-x-auto overflow-y-hidden border-b border-slate-200 bg-slate-50 p-2 md:block md:h-full md:max-h-none md:w-56 md:overflow-x-hidden md:overflow-y-auto md:border-b-0 md:border-r md:p-3">
             {pages.map((p, i) => (
               <div key={p.key}
-                className={`mb-3 rounded-lg border p-2 ${i === current ? 'border-indigo-500 bg-white' : 'border-transparent'} ${hits?.includes(i) ? 'ring-2 ring-amber-400' : ''}`}>
+                className={`mb-0 w-28 shrink-0 rounded-lg border p-2 md:mb-3 md:w-auto ${i === current ? 'border-indigo-500 bg-white' : 'border-transparent'} ${hits?.includes(i) ? 'ring-2 ring-amber-400' : ''}`}>
                 <button type="button" className="block w-full" onClick={() => setCurrent(i)} title={`Page ${i + 1}`}>
                   <PdfCanvas doc={files[p.file].doc} page={p.page} rotation={p.rotation} scale={0.22} className="mx-auto" />
                 </button>
@@ -302,7 +302,7 @@ export default function PdfTools() {
               </div>
             ))}
           </aside>
-          <div className="flex-1 overflow-auto p-6">
+          <div className="min-h-0 min-w-0 flex-1 overflow-auto p-2 sm:p-4 md:p-6">
             {cur && (
               <AnnotationLayer
                 doc={files[cur.file].doc}
