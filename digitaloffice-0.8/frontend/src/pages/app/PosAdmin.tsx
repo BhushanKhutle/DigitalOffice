@@ -114,7 +114,7 @@ export default function PosAdmin() {
             return <div key={m.id} className="flex flex-wrap items-center justify-between gap-3 p-3">
               <div><div className="font-medium">{m.name || m.email || `User ${m.userId}`}</div><div className="text-xs text-slate-500">{m.email || 'Staff member'}</div></div>
               <div className="flex items-center gap-3"><Badge tone={assigned ? 'green' : 'slate'}>{assigned ? 'Assigned' : 'Not assigned'}</Badge>
-                <Button size="sm" variant={assigned ? 'secondary' : 'primary'} disabled={busy || !terminalId}
+                <Button variant={assigned ? 'secondary' : 'primary'} disabled={busy || !terminalId}
                   onClick={() => void setCashierActive(m.userId, !assigned)}>{assigned ? 'Unassign' : 'Assign'}</Button>
               </div>
             </div>;

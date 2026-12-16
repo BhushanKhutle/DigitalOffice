@@ -251,6 +251,6 @@ export function Th({ children, right }: { children?: ReactNode; right?: boolean 
   );
 }
 
-export function Td({ children, right, className = '' }: { children?: ReactNode; right?: boolean; className?: string }) {
-  return <td className={`border-b border-slate-100 px-3 py-2 text-sm ${right ? 'text-right tabular-nums' : ''} ${className}`}>{children}</td>;
+export function Td({ children, right, className = '', colSpan }: { children?: ReactNode; right?: boolean; className?: string; colSpan?: number }) {
+  return <td colSpan={colSpan} className={`border-b border-slate-100 px-3 py-2 text-sm ${right ? 'text-right tabular-nums' : ''} ${className}`}>{children}</td>;
 }
