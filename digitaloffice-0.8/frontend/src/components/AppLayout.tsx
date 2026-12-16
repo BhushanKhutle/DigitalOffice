@@ -37,6 +37,7 @@ const sections: { title: string; items: NavItem[] }[] = [
   {
     title: 'Sales',
     items: [
+      { to: '/app/pos', label: 'POS Terminal', icon: 'cart' },
       { to: '/app/invoices', label: 'GST Invoices', icon: 'invoice' },
       { to: '/app/quotations', label: 'Quotations', icon: 'quote' },
       { to: '/app/reminders', label: 'Payment Reminders', icon: 'bell' },

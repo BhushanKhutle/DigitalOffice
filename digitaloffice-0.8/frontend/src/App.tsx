@@ -46,6 +46,7 @@ const Team = lazy(() => import('./pages/app/Team'));
 const Account = lazy(() => import('./pages/app/Account'));
 const MyFiles = lazy(() => import('./pages/MyFiles'));
 const Reminders = lazy(() => import('./pages/app/Reminders'));
+const POS = lazy(() => import('./pages/app/POS'));
 
 /** Signed-in users see My Files inside the workspace layout; guests get the standalone page. */
 function FilesRoute() {
@@ -95,6 +96,7 @@ export default function App() {
               <Route path="customers" element={<Customers />} />
               <Route path="customers/:id/ledger" element={<CustomerLedger />} />
               <Route path="products" element={<Products />} />
+              <Route path="pos" element={<POS />} />
               <Route path="invoices" element={<Invoices />} />
               <Route path="invoices/new" element={<InvoiceForm />} />
               <Route path="invoices/:id" element={<InvoiceView />} />
