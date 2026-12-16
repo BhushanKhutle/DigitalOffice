@@ -50,9 +50,10 @@ export default function POS() {
   const [closingCash, setClosingCash] = useState('');
   const [cashSummary, setCashSummary] = useState<ShiftCashSummary | null>(null);
   const [paymentMode, setPaymentMode] = useState<PaymentMode>('CASH');
-  const [amountReceived, setAmountReceived] = useState('');
   const [splitCash, setSplitCash] = useState('');
   const [splitDigital, setSplitDigital] = useState('');
+  const [splitDigitalMode, setSplitDigitalMode] = useState<'UPI' | 'CARD'>('UPI');
+  const [digitalConfirmed, setDigitalConfirmed] = useState(false);
   const [checkoutKey, setCheckoutKey] = useState(() => createCheckoutKey());
   const [clock, setClock] = useState(() => new Date());
   const [loading, setLoading] = useState(true);
@@ -98,7 +99,12 @@ export default function POS() {
   }), [products, search, category]);
   const lineCalcs = useMemo(() => cart.map(l => calcLinePct(Number(l.quantity), Number(l.product.product.salePrice), Number(l.discountPercent), Number(l.product.product.taxRate), intra)), [cart, intra]);
   const totals = calcTotals(lineCalcs);
-  const change = Math.max(0, Number(amountReceived || 0) - totals.grand);
+
+  // POS_CONFIRMATION_INVALIDATION_V1: confirmation is valid only for unchanged bill/payment inputs.
+  useEffect(() => {
+    setDigitalConfirmed(false);
+  }, [cart, totals.grand, splitCash, splitDigital, splitDigitalMode, paymentMode]);
+  const change = 0;
   const itemCount = cart.reduce((sum, line) => sum + Math.max(0, Number(line.quantity) || 0), 0);
 
   const add = (pv: ProductView) => {
@@ -124,21 +130,40 @@ export default function POS() {
   const closeShift = async () => {
     if (!shift) return;
     setBusy(true); setError('');
-    try { await api(biz(`/pos/shifts/${shift.id}/close`), { method: 'POST', body: { actualCash: Number(closingCash || 0), notes: null } }); setShift(null); setClosingCash(''); setCashSummary(null); setCart([]); setAmountReceived(''); }
+    try { await api(biz(`/pos/shifts/${shift.id}/close`), { method: 'POST', body: { actualCash: Number(closingCash || 0), notes: null } }); setShift(null); setClosingCash(''); setCashSummary(null); setCart([]); }
     catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
   };
 
   const checkout = async () => {
+    // POS_SPLIT_AMOUNT_VALIDATION_V1: reject invalid split tenders before checkout.
+    if (paymentMode === 'SPLIT') {
+      const cash = Number(splitCash || 0);
+      const digital = Number(splitDigital || 0);
+      if (
+        !Number.isFinite(cash) ||
+        !Number.isFinite(digital) ||
+        cash < 0 ||
+        digital < 0 ||
+        cash + digital + 0.001 < totals.grand
+      ) {
+        setError('Enter valid non-negative split amounts that cover the bill total.');
+        return;
+      }
+    }
     if (!shift || !cart.length || busy) return;
     setBusy(true); setError(''); setNotice('');
     try {
       const tenderList = paymentMode === 'SPLIT'
         ? [
             ...(Number(splitCash) > 0 ? [{ amount: Number(splitCash), mode: 'CASH', reference: '' }] : []),
-            ...(Number(splitDigital) > 0 ? [{ amount: Number(splitDigital), mode: 'UPI', reference: '' }] : []),
+            ...(Number(splitDigital) > 0 ? [{ amount: Number(splitDigital), mode: splitDigitalMode, reference: '' }] : []),
           ]
-        : [{ amount: paymentMode === 'CASH' ? Number(amountReceived || 0) : Number(amountReceived || 0),
-             mode: paymentMode, reference: '' }];
+        : [{ amount: totals.grand, mode: paymentMode, reference: '' }];
+      const needsDigitalConfirmation = paymentMode === 'UPI' || paymentMode === 'CARD' ||
+        (paymentMode === 'SPLIT' && Number(splitDigital) > 0);
+      if (needsDigitalConfirmation && !digitalConfirmed) {
+        throw new Error('Confirm that the UPI/Card payment was received before completing billing.');
+      }
       const tenderTotal = tenderList.reduce((sum, t) => sum + t.amount, 0);
       if (!Number.isFinite(tenderTotal) || tenderTotal + 0.001 < totals.grand) {
         throw new Error(`Amount received must cover ${inr(totals.grand)}.`);
@@ -171,7 +196,7 @@ export default function POS() {
       const result = await api<{ invoiceId: number; invoiceNumber: string; grandTotal: number; amountPaid: number; changeDue: number; paymentStatus: string; replayed: boolean }>(
         biz('/pos/checkout'), { method: 'POST', body: { requestKey: checkoutKey, shiftId: shift.id, invoice: invoiceRequest, tenders: tenderList } });
       setNotice(`Invoice ${result.invoiceNumber} completed. Change due ${inr(result.changeDue)}.`);
-      setCart([]); setAmountReceived(''); setSplitCash(''); setSplitDigital('');
+      setCart([]); setSplitCash(''); setSplitDigital(''); setDigitalConfirmed(false);
       setCheckoutKey(createCheckoutKey());
       setCompletedInvoice({ id: result.invoiceId, number: result.invoiceNumber, total: result.grandTotal });
     } catch (e) {
@@ -255,7 +280,7 @@ export default function POS() {
         </section>
 
         <aside className={`${panel} flex min-w-0 flex-col xl:sticky xl:top-4 xl:max-h-[calc(100vh-2rem)] xl:self-start`}>
-          <div className="flex items-center justify-between border-b border-slate-100 px-4 py-4"><div><div className={smallLabel}>Current transaction</div><h2 className="mt-1 text-base font-semibold">Billing cart <span className="text-sm font-normal text-slate-400">({cart.length})</span></h2></div><button type="button" onClick={() => { setCart([]); setAmountReceived(''); }} disabled={!cart.length} className="text-xs font-semibold text-rose-600 hover:text-rose-700 disabled:opacity-40">Clear cart</button></div>
+          <div className="flex items-center justify-between border-b border-slate-100 px-4 py-4"><div><div className={smallLabel}>Current transaction</div><h2 className="mt-1 text-base font-semibold">Billing cart <span className="text-sm font-normal text-slate-400">({cart.length})</span></h2></div><button type="button" onClick={() => { setCart([]); }} disabled={!cart.length} className="text-xs font-semibold text-rose-600 hover:text-rose-700 disabled:opacity-40">Clear cart</button></div>
           <div className="border-b border-slate-100 p-4"><div className="mb-2 flex items-center justify-between"><label htmlFor="pos-customer" className="text-xs font-semibold text-slate-600">Customer</label><span className="text-[11px] text-slate-400">GST-aware billing</span></div><select id="pos-customer" className={inputCls} value={customerId} onChange={e => setCustomerId(e.target.value)} disabled={!shift}><option value="">Walk-in customer</option>{customers.map(c => <option key={c.id} value={c.id}>{c.name}{c.phone ? ` · ${c.phone}` : ''}</option>)}</select></div>
           <div className="min-h-28 flex-1 space-y-3 overflow-y-auto p-4 xl:min-h-0">
             {cart.map((line, i) => <div key={line.product.product.id} className="rounded-xl border border-slate-100 p-3"><div className="flex items-start justify-between gap-2"><div className="min-w-0"><div className="line-clamp-2 text-sm font-semibold">{line.product.product.name}</div><div className="mt-0.5 text-xs text-slate-400">{inr(line.product.product.salePrice)} / {line.product.product.unit}</div></div><button type="button" onClick={() => setCart(items => items.filter(x => x.product.product.id !== line.product.product.id))} className="text-xs font-medium text-rose-600">Remove</button></div><div className="mt-3 grid grid-cols-[1fr_90px] items-end gap-2"><Field label="Quantity"><input className={inputCls} type="number" min="0.001" step="0.001" value={line.quantity} onChange={e => patch(line.product.product.id, { quantity: e.target.value })}/></Field><Field label="Discount %"><input className={inputCls} type="number" min="0" max="100" step="0.01" value={line.discountPercent} onChange={e => patch(line.product.product.id, { discountPercent: e.target.value })}/></Field></div><div className="mt-2 text-right text-sm font-bold tabular-nums">{inr(lineCalcs[i]?.total ?? 0)}</div></div>)}
@@ -263,17 +288,39 @@ export default function POS() {
           </div>
           <div className="space-y-3 border-t border-slate-100 bg-slate-50/70 p-4">
             <div className="space-y-2 text-sm"><div className="flex justify-between text-slate-500"><span>Items · {num(itemCount, 3)}</span><span>{inr(totals.subtotal)}</span></div><div className="flex justify-between text-slate-500"><span>Discount</span><span>− {inr(totals.discount)}</span></div>{intra ? <><div className="flex justify-between text-slate-500"><span>CGST</span><span>{inr(totals.cgst)}</span></div><div className="flex justify-between text-slate-500"><span>SGST</span><span>{inr(totals.sgst)}</span></div></> : <div className="flex justify-between text-slate-500"><span>IGST</span><span>{inr(totals.igst)}</span></div>}<div className="flex justify-between border-t border-slate-200 pt-2 text-base font-bold text-slate-900"><span>Grand total</span><span className="tabular-nums">{inr(totals.grand)}</span></div></div>
-            <div><div className="mb-2 text-xs font-semibold text-slate-600">Payment method preview</div><div className="grid grid-cols-4 gap-1.5">{(['CASH','UPI','CARD','SPLIT'] as PaymentMode[]).map(mode => <button key={mode} type="button" onClick={() => setPaymentMode(mode)} className={`min-h-9 rounded-lg border px-1 text-[11px] font-semibold ${paymentMode === mode ? 'border-blue-600 bg-blue-50 text-blue-700' : 'border-slate-200 bg-white text-slate-500 hover:bg-slate-50'}`}>{mode === 'CASH' ? 'Cash' : mode === 'UPI' ? 'UPI' : mode === 'CARD' ? 'Card' : 'Split'}</button>)}</div></div>
-            {paymentMode === 'SPLIT' ? (
-              <div className="grid grid-cols-2 gap-2">
-                <Field label="Cash tender"><input className={inputCls} type="number" min="0" step="0.01" value={splitCash} onChange={e => setSplitCash(e.target.value)} placeholder="0.00" disabled={!cart.length}/></Field>
-                <Field label="UPI tender"><input className={inputCls} type="number" min="0" step="0.01" value={splitDigital} onChange={e => setSplitDigital(e.target.value)} placeholder="0.00" disabled={!cart.length}/></Field>
+            <div><div className="mb-2 text-xs font-semibold text-slate-600">Payment method preview</div><div className="grid grid-cols-4 gap-1.5">{(['CASH','UPI','CARD','SPLIT'] as PaymentMode[]).map(mode => <button key={mode} type="button" onClick={() => { setPaymentMode(mode); setDigitalConfirmed(false); }} className={`min-h-9 rounded-lg border px-1 text-[11px] font-semibold ${paymentMode === mode ? 'border-blue-600 bg-blue-50 text-blue-700' : 'border-slate-200 bg-white text-slate-500 hover:bg-slate-50'}`}>{mode === 'CASH' ? 'Cash' : mode === 'UPI' ? 'UPI' : mode === 'CARD' ? 'Card' : 'Split'}</button>)}</div></div>
+            {paymentMode === 'CASH' && (
+              <div className="rounded-xl border border-emerald-100 bg-emerald-50 px-3 py-3">
+                <div className="text-xs font-semibold uppercase tracking-wide text-emerald-700">Exact cash due</div>
+                <div className="mt-1 text-xl font-bold tabular-nums text-emerald-800">{inr(totals.grand)}</div>
+                <div className="mt-1 text-xs text-emerald-700">No cash-received amount entry required.</div>
               </div>
-            ) : (
-              <div className="grid grid-cols-2 gap-2"><Field label={paymentMode === 'CASH' ? 'Cash received' : `${paymentMode} amount`}><input className={inputCls} type="number" min="0" step="0.01" value={amountReceived} onChange={e => setAmountReceived(e.target.value)} placeholder="0.00" disabled={!cart.length}/></Field><div className="rounded-xl border border-emerald-100 bg-emerald-50 px-3 py-2"><div className="text-[10px] font-semibold uppercase tracking-wide text-emerald-700">Change due (cash)</div><div className="mt-1 text-lg font-bold tabular-nums text-emerald-800">{paymentMode === 'CASH' ? inr(change) : inr(0)}</div></div></div>
+            )}
+            {(paymentMode === 'UPI' || paymentMode === 'CARD') && (
+              <div className="space-y-2">
+                <div className="rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm">Collect exactly <b>{inr(totals.grand)}</b> using {paymentMode}.</div>
+                <label className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                  <input type="checkbox" checked={digitalConfirmed} onChange={e => setDigitalConfirmed(e.target.checked)} disabled={!cart.length}/>
+                  <span>I confirm the {paymentMode} payment has been received. Cashier confirmation only; no gateway is connected.</span>
+                </label>
+              </div>
+            )}
+            {paymentMode === 'SPLIT' && (
+              <div className="space-y-2">
+                <div className="grid grid-cols-2 gap-2">
+                  <Field label="Cash portion"><input className={inputCls} type="number" min="0" step="0.01" value={splitCash} onChange={e => setSplitCash(e.target.value)} placeholder="0.00" disabled={!cart.length}/></Field>
+                  <Field label="Digital portion"><input className={inputCls} type="number" min="0" step="0.01" value={splitDigital} onChange={e => setSplitDigital(e.target.value)} placeholder="0.00" disabled={!cart.length}/></Field>
+                </div>
+                <Field label="Digital method"><select className={inputCls} value={splitDigitalMode} onChange={e => setSplitDigitalMode(e.target.value as 'UPI' | 'CARD')} disabled={!cart.length}><option value="UPI">UPI</option><option value="CARD">Card</option></select></Field>
+                <label className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                  <input type="checkbox" checked={digitalConfirmed} onChange={e => setDigitalConfirmed(e.target.checked)} disabled={!cart.length || Number(splitDigital) <= 0}/>
+                  <span>I confirm the digital portion has been received. Cashier confirmation only.</span>
+                </label>
+                <div className="text-xs text-slate-500">Remaining: {inr(Math.max(0, totals.grand - Number(splitCash || 0) - Number(splitDigital || 0)))}</div>
+              </div>
             )}
             <Button className="w-full !min-h-12 !rounded-xl" onClick={checkout} loading={busy}
-              disabled={!shift || !cart.length || busy || (paymentMode === 'SPLIT' ? (Number(splitCash || 0) + Number(splitDigital || 0) < totals.grand) : Number(amountReceived || 0) < totals.grand)}>
+              disabled={!shift || !cart.length || busy || (paymentMode === 'SPLIT' ? (Number(splitCash || 0) + Number(splitDigital || 0) < totals.grand || (Number(splitDigital || 0) > 0 && !digitalConfirmed)) : ((paymentMode === 'UPI' || paymentMode === 'CARD') && !digitalConfirmed))}>
               {busy ? 'Processing transaction...' : `Complete payment · ${inr(totals.grand)}`}
             </Button>
             <p className="text-center text-[10px] leading-4 text-slate-400">Invoice, tender records and stock deduction are committed together. UPI/Card are recorded as manually confirmed payments; no payment gateway is connected.</p>
