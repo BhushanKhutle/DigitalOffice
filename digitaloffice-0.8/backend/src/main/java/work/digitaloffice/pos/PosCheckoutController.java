@@ -56,15 +56,25 @@ public class PosCheckoutController {
     @Transactional
     public CheckoutResponse checkout(@PathVariable Long businessId, @Valid @RequestBody CheckoutRequest req) {
         // Serialize retries with the same idempotency key before checking the ledger.
-        access.require(businessId);
+        var member = access.require(businessId);
         jdbc.query("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", rs -> null,
                 businessId + ":" + req.requestKey());
+
+        // A replay is authorized against the user who created the original checkout.
+        // This permits a safe retry after shift closure without exposing another cashier's invoice.
         List<Map<String, Object>> prior = jdbc.queryForList(
-                "SELECT i.id, i.invoice_number, i.grand_total, i.amount_paid, i.payment_status " +
+                "SELECT c.created_by, i.id, i.invoice_number, i.grand_total, i.amount_paid, i.payment_status " +
                 "FROM do_pos_checkouts c JOIN do_invoices i ON i.id=c.invoice_id " +
                 "WHERE c.business_id=? AND c.request_key=?", businessId, req.requestKey());
         if (!prior.isEmpty()) {
             Map<String,Object> p = prior.get(0);
+            Object createdBy = p.get("created_by");
+            boolean originalCashier = createdBy != null
+                    && ((Number) createdBy).longValue() == CurrentUser.id();
+            boolean manager = "OWNER".equals(member.getRole()) || "ADMIN".equals(member.getRole());
+            if (!originalCashier && !manager) {
+                throw ApiException.forbidden("Only the original cashier or a manager can replay this checkout");
+            }
             return new CheckoutResponse(((Number)p.get("id")).longValue(), (String)p.get("invoice_number"),
                     (BigDecimal)p.get("grand_total"), (BigDecimal)p.get("amount_paid"), BigDecimal.ZERO,
                     (String)p.get("payment_status"), true);
@@ -74,7 +84,6 @@ public class PosCheckoutController {
                 "SELECT id, opened_by FROM do_pos_shifts WHERE id=? AND business_id=? AND status='OPEN' FOR UPDATE",
                 req.shiftId(), businessId);
         if (shift.isEmpty()) throw ApiException.conflict("Open the cashier shift before checkout");
-        var member = access.require(businessId);
         long cashier = ((Number) shift.get(0).get("opened_by")).longValue();
         if (cashier != CurrentUser.id() && !("OWNER".equals(member.getRole()) || "ADMIN".equals(member.getRole()))) {
             throw ApiException.forbidden("Only the cashier who opened this shift or a manager can checkout");
@@ -95,13 +104,19 @@ public class PosCheckoutController {
             throw ApiException.badRequest("Payment amount is less than invoice total " + invoice.getGrandTotal());
         }
         BigDecimal change = cashTender.subtract(requiredCash);
-        // Record exact amounts applied to the invoice. Cash over-tender is returned as change, never revenue.
+        // Allocate the invoice's cash balance across cash tenders; excess remains change, not revenue.
+        BigDecimal cashRemaining = requiredCash;
         for (Tender t : req.tenders()) {
-            BigDecimal amount = "CASH".equals(t.mode()) ? requiredCash : t.amount();
+            BigDecimal amount;
+            if ("CASH".equals(t.mode())) {
+                amount = t.amount().min(cashRemaining);
+                cashRemaining = cashRemaining.subtract(amount);
+            } else {
+                amount = t.amount();
+            }
             if (amount.signum() <= 0) continue;
             invoices.recordPayment(businessId, invoice.getId(), new PaymentRequest(amount, LocalDate.now(),
                     t.mode(), t.reference()));
-            if ("CASH".equals(t.mode())) requiredCash = BigDecimal.ZERO;
         }
         Invoice saved = invoices.get(businessId, invoice.getId());
         jdbc.update("INSERT INTO do_pos_checkouts(business_id,request_key,invoice_id,created_by) VALUES(?,?,?,?)",

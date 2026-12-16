@@ -15,6 +15,24 @@ type PaymentMode = 'CASH' | 'UPI' | 'CARD' | 'SPLIT';
 const panel = 'rounded-2xl border border-slate-200 bg-white shadow-[0_2px_10px_rgba(15,23,42,0.04)]';
 const smallLabel = 'text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400';
 
+// randomUUID() may be unavailable on insecure HTTP origins in some browsers.
+// Prefer cryptographically strong getRandomValues() when randomUUID() is unavailable.
+function createCheckoutKey(): string {
+  if (typeof globalThis.crypto?.randomUUID === 'function') {
+    return globalThis.crypto.randomUUID();
+  }
+  if (typeof globalThis.crypto?.getRandomValues === 'function') {
+    const bytes = new Uint8Array(16);
+    globalThis.crypto.getRandomValues(bytes);
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    const hex = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  }
+  // Last-resort uniqueness fallback; this key is for idempotency, not authentication.
+  return `pos-${Date.now()}-${Math.random().toString(36).slice(2, 14)}`;
+}
+
 export default function POS() {
   const { business, isManager } = useBusiness();
   const biz = useBizPath();
@@ -33,7 +51,7 @@ export default function POS() {
   const [amountReceived, setAmountReceived] = useState('');
   const [splitCash, setSplitCash] = useState('');
   const [splitDigital, setSplitDigital] = useState('');
-  const [checkoutKey, setCheckoutKey] = useState(() => crypto.randomUUID());
+  const [checkoutKey, setCheckoutKey] = useState(() => createCheckoutKey());
   const [clock, setClock] = useState(() => new Date());
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -151,7 +169,7 @@ export default function POS() {
         biz('/pos/checkout'), { method: 'POST', body: { requestKey: checkoutKey, shiftId: shift.id, invoice: invoiceRequest, tenders: tenderList } });
       setNotice(`Invoice ${result.invoiceNumber} completed. Change due ${inr(result.changeDue)}.`);
       setCart([]); setAmountReceived(''); setSplitCash(''); setSplitDigital('');
-      setCheckoutKey(crypto.randomUUID());
+      setCheckoutKey(createCheckoutKey());
       window.location.assign(`/app/invoices/${result.invoiceId}`);
     } catch (e) {
       setError(errorMessage(e));
