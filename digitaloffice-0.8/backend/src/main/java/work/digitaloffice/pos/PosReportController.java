@@ -49,18 +49,23 @@ public class PosReportController {
                    WHERE c.business_id = ? AND c.created_at::date BETWEEN ? AND ?) AS "checkoutCount",
                   (SELECT COALESCE(SUM(i.grand_total), 0) FROM do_pos_checkouts c
                    JOIN do_invoices i ON i.id = c.invoice_id AND i.business_id = c.business_id
-                   WHERE c.business_id = ? AND c.created_at::date BETWEEN ? AND ?) AS "grossSales",
+                   WHERE c.business_id = ? AND c.created_at::date BETWEEN ? AND ?
+                     AND i.status <> 'CANCELLED') AS "grossSales",
                   (SELECT COALESCE(SUM(p.amount), 0) FROM do_pos_checkouts c
-                   JOIN do_invoice_payments p ON p.invoice_id = c.invoice_id
+                   JOIN do_invoices i ON i.id = c.invoice_id AND i.business_id = c.business_id AND i.status <> 'CANCELLED'
+                   JOIN do_invoice_payments p ON p.invoice_id = i.id AND p.reversed_at IS NULL
                    WHERE c.business_id = ? AND c.created_at::date BETWEEN ? AND ? AND UPPER(p.mode) = 'CASH') AS cash,
                   (SELECT COALESCE(SUM(p.amount), 0) FROM do_pos_checkouts c
-                   JOIN do_invoice_payments p ON p.invoice_id = c.invoice_id
+                   JOIN do_invoices i ON i.id = c.invoice_id AND i.business_id = c.business_id AND i.status <> 'CANCELLED'
+                   JOIN do_invoice_payments p ON p.invoice_id = i.id AND p.reversed_at IS NULL
                    WHERE c.business_id = ? AND c.created_at::date BETWEEN ? AND ? AND UPPER(p.mode) = 'UPI') AS upi,
                   (SELECT COALESCE(SUM(p.amount), 0) FROM do_pos_checkouts c
-                   JOIN do_invoice_payments p ON p.invoice_id = c.invoice_id
+                   JOIN do_invoices i ON i.id = c.invoice_id AND i.business_id = c.business_id AND i.status <> 'CANCELLED'
+                   JOIN do_invoice_payments p ON p.invoice_id = i.id AND p.reversed_at IS NULL
                    WHERE c.business_id = ? AND c.created_at::date BETWEEN ? AND ? AND UPPER(p.mode) = 'CARD') AS card,
                   (SELECT COALESCE(SUM(p.amount), 0) FROM do_pos_checkouts c
-                   JOIN do_invoice_payments p ON p.invoice_id = c.invoice_id
+                   JOIN do_invoices i ON i.id = c.invoice_id AND i.business_id = c.business_id AND i.status <> 'CANCELLED'
+                   JOIN do_invoice_payments p ON p.invoice_id = i.id AND p.reversed_at IS NULL
                    WHERE c.business_id = ? AND c.created_at::date BETWEEN ? AND ?
                      AND UPPER(p.mode) NOT IN ('CASH','UPI','CARD')) AS other,
                   (SELECT COUNT(*) FROM do_pos_shifts s
@@ -74,7 +79,8 @@ public class PosReportController {
         List<Map<String, Object>> payments = jdbc.queryForList("""
                 SELECT UPPER(p.mode) AS mode, COALESCE(SUM(p.amount), 0) AS amount, COUNT(*) AS transactions
                 FROM do_pos_checkouts c
-                JOIN do_invoice_payments p ON p.invoice_id = c.invoice_id
+                JOIN do_invoices i ON i.id = c.invoice_id AND i.business_id = c.business_id AND i.status <> 'CANCELLED'
+                   JOIN do_invoice_payments p ON p.invoice_id = i.id AND p.reversed_at IS NULL
                 WHERE c.business_id = ? AND c.created_at::date BETWEEN ? AND ?
                 GROUP BY UPPER(p.mode) ORDER BY UPPER(p.mode)
                 """, businessId, df, dt);
@@ -90,8 +96,8 @@ public class PosReportController {
                 LEFT JOIN do_users u ON u.id = s.opened_by
                 LEFT JOIN (
                   SELECT c.shift_id, COUNT(*) AS checkout_count, SUM(i.grand_total) AS sales
-                  FROM do_pos_checkouts c JOIN do_invoices i ON i.id = c.invoice_id
-                  WHERE c.business_id = ? GROUP BY c.shift_id
+                  FROM do_pos_checkouts c JOIN do_invoices i ON i.id = c.invoice_id AND i.business_id = c.business_id
+                  WHERE c.business_id = ? AND i.status <> 'CANCELLED' GROUP BY c.shift_id
                 ) x ON x.shift_id = s.id
                 WHERE s.business_id = ? AND s.opened_at::date BETWEEN ? AND ?
                 ORDER BY s.opened_at DESC, s.id DESC

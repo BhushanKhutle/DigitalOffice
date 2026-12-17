@@ -7,8 +7,14 @@ import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.LocalDate;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -38,6 +44,8 @@ public class PosCheckoutController {
                                   @NotNull Long shiftId,
                                   @Valid @NotNull InvoiceRequest invoice,
                                   @NotEmpty @Size(max = 3) List<@Valid Tender> tenders) {}
+    // requestKey is excluded: the fingerprint covers the checkout operation itself.
+    private record CheckoutFingerprint(Long shiftId, InvoiceRequest invoice, List<Tender> tenders) {}
     public record CheckoutResponse(Long invoiceId, String invoiceNumber, BigDecimal grandTotal,
                                    BigDecimal amountPaid, BigDecimal changeDue, String paymentStatus,
                                    boolean replayed) {}
@@ -45,29 +53,45 @@ public class PosCheckoutController {
     private final JdbcTemplate jdbc;
     private final InvoiceService invoices;
     private final BusinessAccessService access;
+    private final ObjectMapper objectMapper;
 
-    public PosCheckoutController(JdbcTemplate jdbc, InvoiceService invoices, BusinessAccessService access) {
+    public PosCheckoutController(JdbcTemplate jdbc, InvoiceService invoices, BusinessAccessService access,
+                                 ObjectMapper objectMapper) {
         this.jdbc = jdbc;
         this.invoices = invoices;
         this.access = access;
+        this.objectMapper = objectMapper;
     }
 
     @PostMapping("/checkout")
     @Transactional
     public CheckoutResponse checkout(@PathVariable Long businessId, @Valid @RequestBody CheckoutRequest req) {
+        // POS_PHASE1_FINANCIAL_INTEGRITY_V1
         // Serialize retries with the same idempotency key before checking the ledger.
         var member = access.requirePermissionAndReturnMember(businessId, "POS");
+        String requestHash = checkoutRequestHash(req);
         jdbc.query("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", rs -> null,
                 businessId + ":" + req.requestKey());
 
         // A replay is authorized against the user who created the original checkout.
         // This permits a safe retry after shift closure without exposing another cashier's invoice.
         List<Map<String, Object>> prior = jdbc.queryForList(
-                "SELECT c.created_by, i.id, i.invoice_number, i.grand_total, i.amount_paid, i.payment_status " +
-                "FROM do_pos_checkouts c JOIN do_invoices i ON i.id=c.invoice_id " +
+                "SELECT c.created_by, c.request_hash, i.id, i.invoice_number, i.grand_total, i.amount_paid, i.payment_status " +
+                "FROM do_pos_checkouts c JOIN do_invoices i ON i.id=c.invoice_id AND i.business_id=c.business_id " +
                 "WHERE c.business_id=? AND c.request_key=?", businessId, req.requestKey());
         if (!prior.isEmpty()) {
             Map<String,Object> p = prior.get(0);
+            String storedHash = (String) p.get("request_hash");
+            if (storedHash == null) {
+                throw ApiException.conflict(
+                        "This checkout predates request verification. Verify its invoice before starting another checkout.");
+            }
+            if (!MessageDigest.isEqual(
+                    storedHash.getBytes(StandardCharsets.US_ASCII),
+                    requestHash.getBytes(StandardCharsets.US_ASCII))) {
+                throw ApiException.conflict(
+                        "This checkout key was already used with different billing details. Verify the earlier invoice and start a new checkout.");
+            }
             Object createdBy = p.get("created_by");
             boolean originalCashier = createdBy != null
                     && ((Number) createdBy).longValue() == CurrentUser.id();
@@ -120,10 +144,23 @@ public class PosCheckoutController {
                     t.mode(), t.reference()));
         }
         Invoice saved = invoices.get(businessId, invoice.getId());
-        jdbc.update("INSERT INTO do_pos_checkouts(business_id,request_key,invoice_id,created_by,shift_id) VALUES(?,?,?,?,?)",
-                businessId, req.requestKey(), saved.getId(), CurrentUser.id(), req.shiftId());
+        jdbc.update("INSERT INTO do_pos_checkouts(business_id,request_key,invoice_id,created_by,shift_id,request_hash) VALUES(?,?,?,?,?,?)",
+                businessId, req.requestKey(), saved.getId(), CurrentUser.id(), req.shiftId(), requestHash);
         return new CheckoutResponse(saved.getId(), saved.getInvoiceNumber(), saved.getGrandTotal(),
                 saved.getAmountPaid(), change.max(BigDecimal.ZERO), saved.getPaymentStatus(), false);
+    }
+
+    private String checkoutRequestHash(CheckoutRequest req) {
+        try {
+            byte[] payload = objectMapper.writeValueAsBytes(
+                    new CheckoutFingerprint(req.shiftId(), req.invoice(), req.tenders()));
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(payload));
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Unable to fingerprint POS checkout request", e);
+        } catch (NoSuchAlgorithmException e) {
+            // SHA-256 is required by every supported Java runtime.
+            throw new IllegalStateException("SHA-256 is unavailable", e);
+        }
     }
 }
 

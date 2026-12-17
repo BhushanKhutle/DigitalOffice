@@ -78,7 +78,8 @@ public class PosController {
    "COALESCE(SUM(p.amount),0) AS \"totalSales\", " +
    "s.opening_cash + COALESCE(SUM(p.amount) FILTER (WHERE UPPER(p.mode)='CASH'),0) AS \"expectedClosingCash\" " +
    "FROM do_pos_shifts s LEFT JOIN do_pos_checkouts c ON c.shift_id=s.id " +
-   "LEFT JOIN do_invoice_payments p ON p.invoice_id=c.invoice_id " +
+   "LEFT JOIN do_invoices i ON i.id=c.invoice_id AND i.business_id=c.business_id AND i.status <> 'CANCELLED' " +
+   "LEFT JOIN do_invoice_payments p ON p.invoice_id=i.id AND p.reversed_at IS NULL " +
    "WHERE s.id=? AND s.business_id=? GROUP BY s.id,s.status,s.opening_cash", shiftId,businessId);
   if(rows.isEmpty()) throw ApiException.notFound("POS shift");
   return rows.get(0);
