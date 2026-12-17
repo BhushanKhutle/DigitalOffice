@@ -76,7 +76,7 @@ public class PosCheckoutController {
         // A replay is authorized against the user who created the original checkout.
         // This permits a safe retry after shift closure without exposing another cashier's invoice.
         List<Map<String, Object>> prior = jdbc.queryForList(
-                "SELECT c.created_by, c.request_hash, i.id, i.invoice_number, i.grand_total, i.amount_paid, i.payment_status " +
+                "SELECT c.created_by, c.request_hash, c.change_due, i.id, i.invoice_number, i.grand_total, i.amount_paid, i.payment_status " +
                 "FROM do_pos_checkouts c JOIN do_invoices i ON i.id=c.invoice_id AND i.business_id=c.business_id " +
                 "WHERE c.business_id=? AND c.request_key=?", businessId, req.requestKey());
         if (!prior.isEmpty()) {
@@ -99,8 +99,13 @@ public class PosCheckoutController {
             if (!originalCashier && !manager) {
                 throw ApiException.forbidden("Only the original cashier or a manager can replay this checkout");
             }
+            BigDecimal originalChange = (BigDecimal) p.get("change_due");
+            if (originalChange == null) {
+                throw ApiException.conflict(
+                        "The original checkout change amount is unavailable. Verify the invoice before proceeding.");
+            }
             return new CheckoutResponse(((Number)p.get("id")).longValue(), (String)p.get("invoice_number"),
-                    (BigDecimal)p.get("grand_total"), (BigDecimal)p.get("amount_paid"), BigDecimal.ZERO,
+                    (BigDecimal)p.get("grand_total"), (BigDecimal)p.get("amount_paid"), originalChange,
                     (String)p.get("payment_status"), true);
         }
 
@@ -144,8 +149,9 @@ public class PosCheckoutController {
                     t.mode(), t.reference()));
         }
         Invoice saved = invoices.get(businessId, invoice.getId());
-        jdbc.update("INSERT INTO do_pos_checkouts(business_id,request_key,invoice_id,created_by,shift_id,request_hash) VALUES(?,?,?,?,?,?)",
-                businessId, req.requestKey(), saved.getId(), CurrentUser.id(), req.shiftId(), requestHash);
+        jdbc.update("INSERT INTO do_pos_checkouts(business_id,request_key,invoice_id,created_by,shift_id,request_hash,change_due) VALUES(?,?,?,?,?,?,?)",
+                businessId, req.requestKey(), saved.getId(), CurrentUser.id(), req.shiftId(), requestHash,
+                change.max(BigDecimal.ZERO));
         return new CheckoutResponse(saved.getId(), saved.getInvoiceNumber(), saved.getGrandTotal(),
                 saved.getAmountPaid(), change.max(BigDecimal.ZERO), saved.getPaymentStatus(), false);
     }

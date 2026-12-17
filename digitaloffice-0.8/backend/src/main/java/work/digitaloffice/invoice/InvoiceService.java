@@ -398,6 +398,7 @@ public class InvoiceService {
     public Invoice recordPayment(Long businessId, Long invoiceId, PaymentRequest req) {
         access.require(businessId);
         Long userId = CurrentUser.id();
+        lockInvoiceRow(businessId, invoiceId);
         Invoice inv = load(businessId, invoiceId);
         if (!Invoice.TAX_INVOICE.equals(inv.getInvoiceType()) || "CANCELLED".equals(inv.getStatus())) {
             throw ApiException.badRequest("Payments can only be recorded on active tax invoices");
@@ -426,6 +427,7 @@ public class InvoiceService {
     public Invoice cancel(Long businessId, Long invoiceId) {
         access.requireManager(businessId);
         Long userId = CurrentUser.id();
+        lockInvoiceRow(businessId, invoiceId);
         Invoice inv = load(businessId, invoiceId);
         if ("CANCELLED".equals(inv.getStatus())) {
             return inv;
@@ -485,6 +487,19 @@ public class InvoiceService {
 
     private static String plain(BigDecimal v) {
         return v.signum() == 0 ? "0" : v.stripTrailingZeros().toPlainString();
+    }
+
+    /**
+     * Serialize operations that validate or change invoice financial state.
+     * Call inside an active transaction and before loading mutable invoice totals.
+     */
+    private void lockInvoiceRow(Long businessId, Long invoiceId) {
+        List<Long> locked = jdbc.queryForList(
+                "SELECT id FROM do_invoices WHERE id = ? AND business_id = ? FOR UPDATE",
+                Long.class, invoiceId, businessId);
+        if (locked.isEmpty()) {
+            throw ApiException.notFound("Invoice");
+        }
     }
 
     private Invoice load(Long businessId, Long invoiceId) {
