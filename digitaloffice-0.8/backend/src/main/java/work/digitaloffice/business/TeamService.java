@@ -205,12 +205,16 @@ public class TeamService {
     @Transactional
     public void setCounterCashier(Long businessId, Long terminalId, Long userId, boolean active) {
         BusinessUser actor = access.requireRole(businessId, BusinessUser.OWNER, BusinessUser.ADMIN);
-        if (jdbc.queryForList("SELECT id FROM do_pos_terminals WHERE id=? AND business_id=?", Long.class, terminalId, businessId).isEmpty())
+        // Match openShift's terminal-row lock so a shift cannot start concurrently with unassignment.
+        if (jdbc.queryForList("SELECT id FROM do_pos_terminals WHERE id=? AND business_id=? FOR UPDATE", Long.class, terminalId, businessId).isEmpty())
             throw ApiException.notFound("POS terminal");
         BusinessUser target = members.findByBusinessIdAndUserId(businessId, userId)
                 .orElseThrow(() -> ApiException.notFound("Business member"));
         if (!BusinessUser.STAFF.equals(target.getRole()))
             throw ApiException.badRequest("Only STAFF members can be assigned as cashiers");
+        if (!active && !jdbc.queryForList("SELECT id FROM do_pos_shifts WHERE business_id=? AND terminal_id=? AND opened_by=? AND status='OPEN' LIMIT 1",
+                Long.class, businessId, terminalId, userId).isEmpty())
+            throw ApiException.conflict("Close this cashier's open shift before removing the counter assignment.");
         jdbc.update("INSERT INTO do_pos_counter_cashiers(business_id,terminal_id,user_id,active,assigned_by) VALUES(?,?,?,?,?) ON CONFLICT (business_id,terminal_id,user_id) DO UPDATE SET active=EXCLUDED.active, assigned_by=EXCLUDED.assigned_by, updated_at=now()",
                 businessId, terminalId, userId, active, actor.getUserId());
         audit.log(businessId, actor.getUserId(), "POS_TERMINAL", terminalId, "CASHIER_ASSIGNMENT", Map.of("userId", userId, "active", active));

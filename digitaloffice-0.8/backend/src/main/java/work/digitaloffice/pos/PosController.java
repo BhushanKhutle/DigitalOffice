@@ -46,6 +46,10 @@ public class PosController {
  @PutMapping("/terminals/{terminalId}") @Transactional
  public Map<String,Object> updateTerminal(@PathVariable Long businessId,@PathVariable Long terminalId,@Valid @RequestBody TerminalRequest req) {
   access.requireManager(businessId);
+  // Serialize terminal deactivation with shift opening, which locks the same terminal row.
+  if(jdbc.queryForList("SELECT id FROM do_pos_terminals WHERE id=? AND business_id=? FOR UPDATE",Long.class,terminalId,businessId).isEmpty()) throw ApiException.notFound("POS terminal");
+  if(Boolean.FALSE.equals(req.active()) && !jdbc.queryForList("SELECT id FROM do_pos_shifts WHERE business_id=? AND terminal_id=? AND status='OPEN' LIMIT 1",Long.class,businessId,terminalId).isEmpty())
+   throw ApiException.conflict("Close the open cashier shift before deactivating this POS terminal.");
   List<Map<String,Object>> rows=jdbc.queryForList("UPDATE do_pos_terminals SET name=?,active=COALESCE(?,active),updated_at=now() WHERE id=? AND business_id=? RETURNING id,terminal_code AS code,name,active,created_at AS \"createdAt\"",req.name().trim(),req.active(),terminalId,businessId);
   if(rows.isEmpty()) throw ApiException.notFound("POS terminal");
   audit.log(businessId,CurrentUser.id(),"POS_TERMINAL",terminalId,"UPDATE",Map.of("name",req.name(),"active",req.active()==null || req.active())); return rows.get(0);
@@ -59,8 +63,9 @@ public class PosController {
  @PostMapping("/shifts/open") @Transactional
  public Map<String,Object> openShift(@PathVariable Long businessId,@Valid @RequestBody OpenShiftRequest req) {
   access.requirePermission(businessId, "POS"); Long userId=CurrentUser.id();
+  // Lock the terminal before rechecking assignment: assignment changes and deactivation use this same lock.
+  if(jdbc.queryForList("SELECT id FROM do_pos_terminals WHERE id=? AND business_id=? AND active=TRUE FOR UPDATE",Long.class,req.terminalId(),businessId).isEmpty()) throw ApiException.notFound("Active POS terminal");
   access.requireAssignedCounter(businessId, req.terminalId());
-  if(jdbc.queryForList("SELECT id FROM do_pos_terminals WHERE id=? AND business_id=? AND active=TRUE",Long.class,req.terminalId(),businessId).isEmpty()) throw ApiException.notFound("Active POS terminal");
   try {
    Map<String,Object> row=jdbc.queryForMap("INSERT INTO do_pos_shifts(business_id,terminal_id,opened_by,opening_cash) VALUES(?,?,?,?) RETURNING id,terminal_id AS \"terminalId\",opened_by AS \"openedBy\",opened_at AS \"openedAt\",opening_cash AS \"openingCash\",status",businessId,req.terminalId(),userId,req.openingCash());
    audit.log(businessId,userId,"POS_SHIFT",((Number)row.get("id")).longValue(),"OPEN",Map.of("terminalId",req.terminalId(),"openingCash",req.openingCash())); return row;

@@ -78,10 +78,17 @@ export default function POS() {
 
   useEffect(() => { if (business) void load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [business?.id]);
   useEffect(() => {
-    if (!terminalId || !business) { setShift(null); return; }
+    let alive = true;
+    // Clear the previous terminal's shift immediately; ignore responses from superseded requests.
+    setShift(null);
+    setCashSummary(null);
+    setClosingCash('');
+    if (!terminalId || !business) return () => { alive = false; };
     api<Record<string, unknown>>(biz(`/pos/shifts/active?terminalId=${terminalId}`))
-      .then(s => setShift(s.id ? s as unknown as Shift : null)).catch(e => setError(errorMessage(e)));
+      .then(s => { if (alive) setShift(s.id ? s as unknown as Shift : null); })
+      .catch(e => { if (alive) setError(errorMessage(e)); });
     /* eslint-disable-next-line react-hooks/exhaustive-deps */
+    return () => { alive = false; };
   }, [terminalId, business?.id]);
   useEffect(() => { const timer = window.setInterval(() => setClock(new Date()), 30_000); return () => window.clearInterval(timer); }, []);
 
