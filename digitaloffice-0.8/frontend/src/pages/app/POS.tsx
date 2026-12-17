@@ -9,7 +9,7 @@ import type { Customer, ProductView } from '../../lib/types';
 
 interface Terminal { id: number; code: string; name: string; active: boolean }
 interface Shift { id: number; terminalId: number; openedBy: number; openedAt: string; openingCash: number; status: 'OPEN' | 'CLOSED' }
-interface ShiftCashSummary { openingCash: number; cashSales: number; upiSales: number; cardSales: number; totalSales: number; expectedClosingCash: number }
+interface ShiftCashSummary { openingCash: number; cashSales: number; upiSales: number; cardSales: number; totalSales: number; changeGiven: number; expectedClosingCash: number }
 interface CartLine { product: ProductView; quantity: string; discountPercent: string }
 type PaymentMode = 'CASH' | 'UPI' | 'CARD' | 'SPLIT';
 
@@ -51,6 +51,7 @@ export default function POS() {
   const [cashSummary, setCashSummary] = useState<ShiftCashSummary | null>(null);
   const [paymentMode, setPaymentMode] = useState<PaymentMode>('CASH');
   const [splitCash, setSplitCash] = useState('');
+  const [splitCashReceived, setSplitCashReceived] = useState('');
   const [splitDigital, setSplitDigital] = useState('');
   const [splitDigitalMode, setSplitDigitalMode] = useState<'UPI' | 'CARD'>('UPI');
   // POS_PHASE4_CASHIER_EXPERIENCE_V1
@@ -150,14 +151,17 @@ export default function POS() {
     if (paymentMode === 'SPLIT') {
       const cash = Number(splitCash || 0);
       const digital = Number(splitDigital || 0);
+      const cashTenderReceived = Number(splitCashReceived === '' ? cash : splitCashReceived);
       if (
         !Number.isFinite(cash) ||
         !Number.isFinite(digital) ||
+        !Number.isFinite(cashTenderReceived) ||
         cash < 0 ||
         digital < 0 ||
+        cashTenderReceived < cash ||
         Math.abs(cash + digital - totals.grand) > 0.01
       ) {
-        setError('Enter valid non-negative split amounts that cover the bill total.');
+        setError('Enter valid split allocations covering the bill, and cash received at least equal to the cash portion.');
         return;
       }
     }
@@ -170,7 +174,10 @@ export default function POS() {
       }
       const tenderList = paymentMode === 'SPLIT'
         ? [
-            ...(Number(splitCash) > 0 ? [{ amount: Number(splitCash), mode: 'CASH', reference: '' }] : []),
+            ...(Number(splitCash) > 0 ? [{
+              amount: Number(splitCashReceived === '' ? splitCash : splitCashReceived),
+              mode: 'CASH', reference: ''
+            }] : []),
             ...(Number(splitDigital) > 0 ? [{ amount: Number(splitDigital), mode: splitDigitalMode, reference: splitDigitalReference.trim() }] : []),
           ]
         : [{ amount: paymentMode === 'CASH' ? cashTenderReceived : totals.grand,
@@ -212,7 +219,7 @@ export default function POS() {
       const result = await api<{ invoiceId: number; invoiceNumber: string; grandTotal: number; amountPaid: number; changeDue: number; paymentStatus: string; replayed: boolean }>(
         biz('/pos/checkout'), { method: 'POST', body: { requestKey: checkoutKey, shiftId: shift.id, invoice: invoiceRequest, tenders: tenderList } });
       setNotice(`Invoice ${result.invoiceNumber} completed. Change due ${inr(result.changeDue)}.`);
-      setCart([]); setSplitCash(''); setSplitDigital(''); setDigitalConfirmed(false);
+      setCart([]); setSplitCash(''); setSplitCashReceived(''); setSplitDigital(''); setDigitalConfirmed(false);
       setCashReceived(''); setDigitalReference(''); setSplitDigitalReference('');
       setCheckoutKey(createCheckoutKey());
       setCompletedInvoice({ id: result.invoiceId, number: result.invoiceNumber, total: result.grandTotal });
@@ -271,7 +278,7 @@ export default function POS() {
     {!terminals.length ? <Card title="Set up your first POS terminal"><p className="mb-3 text-sm text-slate-600">{isManager ? 'Create a counter to start cashier shifts.' : 'Ask your business owner or admin to create a POS terminal.'}</p>{isManager && <Button onClick={createTerminal} loading={busy}>Create Main Counter</Button>}</Card> : <>
       <div className="grid gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-3 sm:grid-cols-[minmax(180px,1fr)_minmax(180px,1fr)_auto] sm:items-end sm:p-4">
         <Field label="POS terminal"><select className={inputCls} value={terminalId} onChange={e => setTerminalId(e.target.value)}>{terminals.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select></Field>
-        {shift ? <div className="space-y-3 rounded-lg border border-emerald-200 bg-emerald-50 p-3"><div className="flex flex-wrap items-end justify-between gap-2"><div><Badge tone="green" dot>Shift open</Badge><div className="mt-1 text-xs text-emerald-800">Opening cash {inr(shift.openingCash)}</div></div><div className="flex items-end gap-2"><Field label="Actual cash counted"><input className={`${inputCls} w-36`} type="number" min="0" step="0.01" placeholder="Counted cash" value={closingCash} onChange={e => setClosingCash(e.target.value)} aria-label="Actual cash counted"/></Field><Button variant="secondary" onClick={closeShift} loading={busy} disabled={closingCash === '' || !cashSummary}>Close shift</Button></div></div>{cashSummary ? <div className="grid grid-cols-2 gap-2 text-xs text-emerald-950 sm:grid-cols-3"><div>Cash sales <b className="block">{inr(cashSummary.cashSales)}</b></div><div>UPI sales <b className="block">{inr(cashSummary.upiSales)}</b></div><div>Card sales <b className="block">{inr(cashSummary.cardSales)}</b></div><div>Total sales <b className="block">{inr(cashSummary.totalSales)}</b></div><div className="col-span-2 rounded-lg bg-white/70 p-2 sm:col-span-1">Expected drawer cash <b className="block text-base">{inr(cashSummary.expectedClosingCash)}</b></div></div> : <div className="text-xs text-emerald-800">Loading shift sales summary…</div>}</div> : <Field label="Opening cash"><input className={inputCls} type="number" min="0" step="0.01" value={openingCash} onChange={e => setOpeningCash(e.target.value)} /></Field>}
+        {shift ? <div className="space-y-3 rounded-lg border border-emerald-200 bg-emerald-50 p-3"><div className="flex flex-wrap items-end justify-between gap-2"><div><Badge tone="green" dot>Shift open</Badge><div className="mt-1 text-xs text-emerald-800">Opening cash {inr(shift.openingCash)}</div></div><div className="flex items-end gap-2"><Field label="Actual cash counted"><input className={`${inputCls} w-36`} type="number" min="0" step="0.01" placeholder="Counted cash" value={closingCash} onChange={e => setClosingCash(e.target.value)} aria-label="Actual cash counted"/></Field><Button variant="secondary" onClick={closeShift} loading={busy} disabled={closingCash === '' || !cashSummary}>Close shift</Button></div></div>{cashSummary ? <div className="grid grid-cols-2 gap-2 text-xs text-emerald-950 sm:grid-cols-3"><div>Cash sales <b className="block">{inr(cashSummary.cashSales)}</b></div><div>UPI sales <b className="block">{inr(cashSummary.upiSales)}</b></div><div>Card sales <b className="block">{inr(cashSummary.cardSales)}</b></div><div>Total sales <b className="block">{inr(cashSummary.totalSales)}</b></div><div>Change given <b className="block">{inr(cashSummary.changeGiven)}</b></div><div className="col-span-2 rounded-lg bg-white/70 p-2 sm:col-span-1">Expected drawer cash <b className="block text-base">{inr(cashSummary.expectedClosingCash)}</b></div></div> : <div className="text-xs text-emerald-800">Loading shift sales summary…</div>}</div> : <Field label="Opening cash"><input className={inputCls} type="number" min="0" step="0.01" value={openingCash} onChange={e => setOpeningCash(e.target.value)} /></Field>}
         {!shift && <Button onClick={openShift} loading={busy} disabled={!terminalId}>Open cashier shift</Button>}
       </div>
 
@@ -341,6 +348,17 @@ export default function POS() {
                   <Field label="Cash portion"><input className={inputCls} type="number" min="0" step="0.01" value={splitCash} onChange={e => setSplitCash(e.target.value)} placeholder="0.00" disabled={!cart.length}/></Field>
                   <Field label="Digital portion"><input className={inputCls} type="number" min="0" step="0.01" value={splitDigital} onChange={e => setSplitDigital(e.target.value)} placeholder="0.00" disabled={!cart.length}/></Field>
                 </div>
+                {Number(splitCash) > 0 && <>
+                  <Field label="Cash received">
+                    <input className={inputCls} type="number" min={Number(splitCash || 0)} step="0.01"
+                      value={splitCashReceived} onChange={e => setSplitCashReceived(e.target.value)}
+                      placeholder={inr(Number(splitCash || 0))} disabled={!cart.length} />
+                  </Field>
+                  <div className="flex items-center justify-between rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+                    <span>Change to return</span>
+                    <b className="tabular-nums">{inr(Math.max(0, Number(splitCashReceived === '' ? splitCash : splitCashReceived) - Number(splitCash || 0)))}</b>
+                  </div>
+                </>}
                 <Field label="Digital method"><select className={inputCls} value={splitDigitalMode} onChange={e => setSplitDigitalMode(e.target.value as 'UPI' | 'CARD')} disabled={!cart.length}><option value="UPI">UPI</option><option value="CARD">Card</option></select></Field>
                 <Field label="Digital transaction reference (optional)">
                   <input className={inputCls} maxLength={100} value={splitDigitalReference}

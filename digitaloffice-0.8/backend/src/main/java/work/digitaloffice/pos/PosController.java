@@ -81,6 +81,9 @@ public class PosController {
    "COALESCE(SUM(p.amount) FILTER (WHERE UPPER(p.mode)='UPI'),0) AS \"upiSales\", " +
    "COALESCE(SUM(p.amount) FILTER (WHERE UPPER(p.mode)='CARD'),0) AS \"cardSales\", " +
    "COALESCE(SUM(p.amount),0) AS \"totalSales\", " +
+   "(SELECT COALESCE(SUM(c2.change_due),0) FROM do_pos_checkouts c2 " +
+   "JOIN do_invoices i2 ON i2.id=c2.invoice_id AND i2.business_id=c2.business_id " +
+   "WHERE c2.shift_id=s.id AND i2.status <> 'CANCELLED') AS \"changeGiven\", " +
    "s.opening_cash + COALESCE(SUM(p.amount) FILTER (WHERE UPPER(p.mode)='CASH'),0) AS \"expectedClosingCash\" " +
    "FROM do_pos_shifts s LEFT JOIN do_pos_checkouts c ON c.shift_id=s.id " +
    "LEFT JOIN do_invoices i ON i.id=c.invoice_id AND i.business_id=c.business_id AND i.status <> 'CANCELLED' " +

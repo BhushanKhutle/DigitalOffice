@@ -68,13 +68,15 @@ public class PosReportController {
                    JOIN do_invoice_payments p ON p.invoice_id = i.id AND p.reversed_at IS NULL
                    WHERE c.business_id = ? AND c.created_at::date BETWEEN ? AND ?
                      AND UPPER(p.mode) NOT IN ('CASH','UPI','CARD')) AS other,
+                  (SELECT COALESCE(SUM(c.change_due), 0) FROM do_pos_checkouts c
+                   JOIN do_invoices i ON i.id = c.invoice_id AND i.business_id = c.business_id
+                   WHERE c.business_id = ? AND c.created_at::date BETWEEN ? AND ?
+                     AND i.status <> 'CANCELLED') AS "changeGiven",
                   (SELECT COUNT(*) FROM do_pos_shifts s
                    WHERE s.business_id = ? AND s.opened_at::date BETWEEN ? AND ?) AS "shiftCount",
                   (SELECT COALESCE(SUM(s.cash_variance), 0) FROM do_pos_shifts s
                    WHERE s.business_id = ? AND s.status = 'CLOSED' AND s.closed_at::date BETWEEN ? AND ?) AS "cashVariance"
-                """, businessId, df, dt, businessId, df, dt,
-                businessId, df, dt, businessId, df, dt, businessId, df, dt, businessId, df, dt,
-                businessId, df, dt, businessId, df, dt);
+                """, businessId, df, dt, businessId, df, dt, businessId, df, dt, businessId, df, dt, businessId, df, dt, businessId, df, dt, businessId, df, dt, businessId, df, dt, businessId, df, dt);
 
         List<Map<String, Object>> payments = jdbc.queryForList("""
                 SELECT UPPER(p.mode) AS mode, COALESCE(SUM(p.amount), 0) AS amount, COUNT(*) AS transactions
@@ -90,12 +92,14 @@ public class PosReportController {
                        s.opened_at AS "openedAt", s.closed_at AS "closedAt", s.status,
                        s.opening_cash AS "openingCash", s.expected_closing_cash AS "expectedClosingCash",
                        s.closing_cash AS "closingCash", s.cash_variance AS "cashVariance",
-                       COALESCE(x.checkout_count, 0) AS "checkoutCount", COALESCE(x.sales, 0) AS sales
+                       COALESCE(x.checkout_count, 0) AS "checkoutCount", COALESCE(x.sales, 0) AS sales,
+                       COALESCE(x.change_given, 0) AS "changeGiven"
                 FROM do_pos_shifts s
                 JOIN do_pos_terminals t ON t.id = s.terminal_id AND t.business_id = s.business_id
                 LEFT JOIN do_users u ON u.id = s.opened_by
                 LEFT JOIN (
-                  SELECT c.shift_id, COUNT(*) AS checkout_count, SUM(i.grand_total) AS sales
+                  SELECT c.shift_id, COUNT(*) AS checkout_count, SUM(i.grand_total) AS sales,
+                         SUM(COALESCE(c.change_due, 0)) AS change_given
                   FROM do_pos_checkouts c JOIN do_invoices i ON i.id = c.invoice_id AND i.business_id = c.business_id
                   WHERE c.business_id = ? AND i.status <> 'CANCELLED' GROUP BY c.shift_id
                 ) x ON x.shift_id = s.id
