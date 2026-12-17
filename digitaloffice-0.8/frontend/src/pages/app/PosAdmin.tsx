@@ -24,6 +24,12 @@ export default function PosAdmin() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  // POS_COUNTER_ADMIN_PATCH_V1: counter form state.
+  const [showCounterForm, setShowCounterForm] = useState(false);
+  const [editingTerminalId, setEditingTerminalId] = useState<number | null>(null);
+  const [counterCode, setCounterCode] = useState('');
+  const [counterName, setCounterName] = useState('');
+  const activeTerminals = useMemo(() => terminals.filter(t => t.active), [terminals]);
   const staff = useMemo(() => members.filter(m => m.role === 'STAFF'), [members]);
   const selectedMember = staff.find(m => String(m.id) === memberId);
 
@@ -35,7 +41,8 @@ export default function PosAdmin() {
         api<Terminal[]>(biz('/pos/terminals')),
       ]);
       setMembers(team.members);
-      setTerminals(counters.filter(t => t.active));
+      // POS_COUNTER_ADMIN_PATCH_V1: retain inactive counters for administration.
+      setTerminals(counters);
       setMemberId(cur => cur && team.members.some(m => String(m.id) === cur && m.role === 'STAFF')
         ? cur : String(team.members.find(m => m.role === 'STAFF')?.id ?? ''));
       setTerminalId(cur => cur && counters.some(t => String(t.id) === cur && t.active)
@@ -73,6 +80,67 @@ export default function PosAdmin() {
   };
   useEffect(() => { void refreshCashiers(); /* eslint-disable-line react-hooks/exhaustive-deps */ }, [terminalId, business?.id]);
 
+  // POS_COUNTER_ADMIN_PATCH_V1: use existing PosController terminal APIs.
+  const resetCounterForm = () => {
+    setShowCounterForm(false);
+    setEditingTerminalId(null);
+    setCounterCode('');
+    setCounterName('');
+  };
+
+  const startEditCounter = (terminal: Terminal) => {
+    setEditingTerminalId(terminal.id);
+    setCounterCode(terminal.code);
+    setCounterName(terminal.name);
+    setShowCounterForm(true);
+  };
+
+  const saveCounter = async () => {
+    const code = counterCode.trim().toUpperCase();
+    const name = counterName.trim();
+    if (!/^[A-Z0-9_-]{2,40}$/.test(code)) {
+      setError('Counter code must be 2-40 characters using letters, numbers, _ or -.');
+      return;
+    }
+    if (!name || name.length > 100) {
+      setError('Enter a counter name (maximum 100 characters).');
+      return;
+    }
+    setBusy(true); setError(''); setNotice('');
+    try {
+      if (editingTerminalId !== null) {
+        await api(biz(`/pos/terminals/${editingTerminalId}`), {
+          method: 'PUT', body: { code, name, active: true },
+        });
+        setNotice(`Counter "${name}" updated and activated.`);
+      } else {
+        const created = await api<Terminal>(biz('/pos/terminals'), {
+          method: 'POST', body: { code, name, active: true },
+        });
+        setNotice(`Counter "${created.name}" created successfully.`);
+        setTerminalId(String(created.id));
+      }
+      resetCounterForm();
+      await loadBase();
+    } catch (e) { setError(errorMessage(e)); }
+    finally { setBusy(false); }
+  };
+
+  const setCounterActive = async (terminal: Terminal, active: boolean) => {
+    setBusy(true); setError(''); setNotice('');
+    try {
+      await api(biz(`/pos/terminals/${terminal.id}`), {
+        method: 'PUT', body: { code: terminal.code, name: terminal.name, active },
+      });
+      if (!active && terminalId === String(terminal.id)) {
+        setTerminalId(String(activeTerminals.find(t => t.id !== terminal.id)?.id ?? ''));
+      }
+      setNotice(active ? `Counter "${terminal.name}" activated.` : `Counter "${terminal.name}" deactivated.`);
+      await loadBase();
+    } catch (e) { setError(errorMessage(e)); }
+    finally { setBusy(false); }
+  };
+
   const savePermissions = async () => {
     if (!memberId) return;
     setBusy(true); setError(''); setNotice('');
@@ -103,10 +171,60 @@ export default function PosAdmin() {
     <PageHeader title="POS administration" subtitle="Manage module access and assign cashiers to counters." />
     {error && <Alert>{error}</Alert>}
     {notice && <Alert kind="success">{notice}</Alert>}
+    {/* POS_COUNTER_ADMIN_PATCH_V1: create, edit and activate/deactivate counters. */}
+    <Card title="POS counters">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-slate-600">Create billing counters and control which counters are available to cashiers.</p>
+        <Button onClick={() => {
+          if (showCounterForm && editingTerminalId === null) setShowCounterForm(false);
+          else { setEditingTerminalId(null); setCounterCode(''); setCounterName(''); setShowCounterForm(true); }
+        }} disabled={busy}>
+          {showCounterForm && editingTerminalId === null ? 'Close form' : 'Add POS counter'}
+        </Button>
+      </div>
+      {showCounterForm && <div className="mt-4 grid gap-3 rounded-lg border border-slate-200 bg-slate-50 p-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+        <Field label="Counter code">
+          <input className={inputCls} value={counterCode} maxLength={40} placeholder="e.g. COUNTER02"
+            onChange={e => setCounterCode(e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, ''))}
+            disabled={editingTerminalId !== null} />
+        </Field>
+        <Field label="Counter name">
+          <input className={inputCls} value={counterName} maxLength={100} placeholder="e.g. Billing Counter 2"
+            onChange={e => setCounterName(e.target.value)} />
+        </Field>
+        <div className="flex gap-2">
+          <Button onClick={() => void saveCounter()} loading={busy}>
+            {editingTerminalId === null ? 'Create counter' : 'Save changes'}
+          </Button>
+          <Button variant="secondary" onClick={resetCounterForm} disabled={busy}>Cancel</Button>
+        </div>
+        <p className="text-xs text-slate-500 sm:col-span-3">Code must be unique and 2-40 characters. Counter codes cannot be changed after creation.</p>
+      </div>}
+      <div className="mt-4 divide-y divide-slate-100 rounded-lg border border-slate-200">
+        {terminals.map(t => <div key={t.id} className="flex flex-wrap items-center justify-between gap-3 p-3">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-medium">{t.name}</span>
+              <Badge tone={t.active ? 'green' : 'slate'}>{t.active ? 'Active' : 'Inactive'}</Badge>
+            </div>
+            <div className="text-xs text-slate-500">Code: {t.code} · Counter ID: {t.id}</div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" disabled={busy} onClick={() => startEditCounter(t)}>Edit</Button>
+            <Button variant={t.active ? 'danger' : 'primary'} disabled={busy}
+              onClick={() => void setCounterActive(t, !t.active)}>
+              {t.active ? 'Deactivate' : 'Activate'}
+            </Button>
+          </div>
+        </div>)}
+        {!terminals.length && <p className="p-4 text-sm text-slate-500">No POS counters created yet. Add your first billing counter above.</p>}
+      </div>
+    </Card>
+
     <Card title="Counter cashier assignments">
-      {terminals.length === 0 ? <p className="text-sm text-slate-500">No active POS counters. Create one from POS Terminal first.</p> : <div className="space-y-4">
+      {activeTerminals.length === 0 ? <p className="text-sm text-slate-500">No active POS counters. Create one from POS Terminal first.</p> : <div className="space-y-4">
         <Field label="POS counter"><select className={inputCls} value={terminalId} onChange={e => setTerminalId(e.target.value)}>
-          {terminals.map(t => <option key={t.id} value={t.id}>{t.name} ({t.code})</option>)}
+          {activeTerminals.map(t => <option key={t.id} value={t.id}>{t.name} ({t.code})</option>)}
         </select></Field>
         {staff.length === 0 ? <p className="text-sm text-slate-500">Add a STAFF member in Team first.</p> : <div className="divide-y divide-slate-100 rounded-lg border border-slate-200">
           {staff.map(m => {
