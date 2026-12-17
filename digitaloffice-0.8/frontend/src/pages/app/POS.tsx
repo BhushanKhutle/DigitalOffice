@@ -53,6 +53,10 @@ export default function POS() {
   const [splitCash, setSplitCash] = useState('');
   const [splitDigital, setSplitDigital] = useState('');
   const [splitDigitalMode, setSplitDigitalMode] = useState<'UPI' | 'CARD'>('UPI');
+  // POS_PHASE4_CASHIER_EXPERIENCE_V1
+  const [cashReceived, setCashReceived] = useState('');
+  const [digitalReference, setDigitalReference] = useState('');
+  const [splitDigitalReference, setSplitDigitalReference] = useState('');
   const [digitalConfirmed, setDigitalConfirmed] = useState(false);
   const [checkoutKey, setCheckoutKey] = useState(() => createCheckoutKey());
   const [clock, setClock] = useState(() => new Date());
@@ -160,12 +164,17 @@ export default function POS() {
     if (!shift || !cart.length || busy) return;
     setBusy(true); setError(''); setNotice('');
     try {
+      const cashTenderReceived = Number(cashReceived || totals.grand);
+      if (paymentMode === 'CASH' && (!Number.isFinite(cashTenderReceived) || cashTenderReceived < totals.grand)) {
+        throw new Error(`Cash received must be at least ${inr(totals.grand)}.`);
+      }
       const tenderList = paymentMode === 'SPLIT'
         ? [
             ...(Number(splitCash) > 0 ? [{ amount: Number(splitCash), mode: 'CASH', reference: '' }] : []),
-            ...(Number(splitDigital) > 0 ? [{ amount: Number(splitDigital), mode: splitDigitalMode, reference: '' }] : []),
+            ...(Number(splitDigital) > 0 ? [{ amount: Number(splitDigital), mode: splitDigitalMode, reference: splitDigitalReference.trim() }] : []),
           ]
-        : [{ amount: totals.grand, mode: paymentMode, reference: '' }];
+        : [{ amount: paymentMode === 'CASH' ? cashTenderReceived : totals.grand,
+             mode: paymentMode, reference: paymentMode === 'CASH' ? '' : digitalReference.trim() }];
       const needsDigitalConfirmation = paymentMode === 'UPI' || paymentMode === 'CARD' ||
         (paymentMode === 'SPLIT' && Number(splitDigital) > 0);
       if (needsDigitalConfirmation && !digitalConfirmed) {
@@ -204,6 +213,7 @@ export default function POS() {
         biz('/pos/checkout'), { method: 'POST', body: { requestKey: checkoutKey, shiftId: shift.id, invoice: invoiceRequest, tenders: tenderList } });
       setNotice(`Invoice ${result.invoiceNumber} completed. Change due ${inr(result.changeDue)}.`);
       setCart([]); setSplitCash(''); setSplitDigital(''); setDigitalConfirmed(false);
+      setCashReceived(''); setDigitalReference(''); setSplitDigitalReference('');
       setCheckoutKey(createCheckoutKey());
       setCompletedInvoice({ id: result.invoiceId, number: result.invoiceNumber, total: result.grandTotal });
     } catch (e) {
@@ -297,15 +307,28 @@ export default function POS() {
             <div className="space-y-2 text-sm"><div className="flex justify-between text-slate-500"><span>Items · {num(itemCount, 3)}</span><span>{inr(totals.subtotal)}</span></div><div className="flex justify-between text-slate-500"><span>Discount</span><span>− {inr(totals.discount)}</span></div>{intra ? <><div className="flex justify-between text-slate-500"><span>CGST</span><span>{inr(totals.cgst)}</span></div><div className="flex justify-between text-slate-500"><span>SGST</span><span>{inr(totals.sgst)}</span></div></> : <div className="flex justify-between text-slate-500"><span>IGST</span><span>{inr(totals.igst)}</span></div>}<div className="flex justify-between border-t border-slate-200 pt-2 text-base font-bold text-slate-900"><span>Grand total</span><span className="tabular-nums">{inr(totals.grand)}</span></div></div>
             <div><div className="mb-2 text-xs font-semibold text-slate-600">Payment method preview</div><div className="grid grid-cols-4 gap-1.5">{(['CASH','UPI','CARD','SPLIT'] as PaymentMode[]).map(mode => <button key={mode} type="button" onClick={() => { setPaymentMode(mode); setDigitalConfirmed(false); }} className={`min-h-9 rounded-lg border px-1 text-[11px] font-semibold ${paymentMode === mode ? 'border-blue-600 bg-blue-50 text-blue-700' : 'border-slate-200 bg-white text-slate-500 hover:bg-slate-50'}`}>{mode === 'CASH' ? 'Cash' : mode === 'UPI' ? 'UPI' : mode === 'CARD' ? 'Card' : 'Split'}</button>)}</div></div>
             {paymentMode === 'CASH' && (
-              <div className="rounded-xl border border-emerald-100 bg-emerald-50 px-3 py-3">
-                <div className="text-xs font-semibold uppercase tracking-wide text-emerald-700">Exact cash due</div>
-                <div className="mt-1 text-xl font-bold tabular-nums text-emerald-800">{inr(totals.grand)}</div>
-                <div className="mt-1 text-xs text-emerald-700">No cash-received amount entry required.</div>
+              <div className="space-y-2 rounded-xl border border-emerald-100 bg-emerald-50 px-3 py-3">
+                <div className="text-xs font-semibold uppercase tracking-wide text-emerald-700">Cash to collect</div>
+                <div className="text-xl font-bold tabular-nums text-emerald-800">{inr(totals.grand)}</div>
+                <Field label="Cash received">
+                  <input className={inputCls} type="number" min={totals.grand} step="0.01"
+                    value={cashReceived} onChange={e => setCashReceived(e.target.value)}
+                    placeholder={inr(totals.grand)} disabled={!cart.length} />
+                </Field>
+                <div className="flex items-center justify-between text-sm text-emerald-800">
+                  <span>Change to return</span>
+                  <b className="tabular-nums">{inr(Math.max(0, Number(cashReceived || totals.grand) - totals.grand))}</b>
+                </div>
+                <div className="text-[11px] text-emerald-700">Leave blank for exact cash. Change is calculated by the server at checkout.</div>
               </div>
             )}
             {(paymentMode === 'UPI' || paymentMode === 'CARD') && (
               <div className="space-y-2">
                 <div className="rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm">Collect exactly <b>{inr(totals.grand)}</b> using {paymentMode}.</div>
+                <Field label={`${paymentMode} transaction reference (optional)`}>
+                  <input className={inputCls} maxLength={100} value={digitalReference}
+                    onChange={e => setDigitalReference(e.target.value)} placeholder="UTR / transaction ID / card slip reference" disabled={!cart.length} />
+                </Field>
                 <label className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
                   <input type="checkbox" checked={digitalConfirmed} onChange={e => setDigitalConfirmed(e.target.checked)} disabled={!cart.length}/>
                   <span>I confirm the {paymentMode} payment has been received. Cashier confirmation only; no gateway is connected.</span>
@@ -319,6 +342,10 @@ export default function POS() {
                   <Field label="Digital portion"><input className={inputCls} type="number" min="0" step="0.01" value={splitDigital} onChange={e => setSplitDigital(e.target.value)} placeholder="0.00" disabled={!cart.length}/></Field>
                 </div>
                 <Field label="Digital method"><select className={inputCls} value={splitDigitalMode} onChange={e => setSplitDigitalMode(e.target.value as 'UPI' | 'CARD')} disabled={!cart.length}><option value="UPI">UPI</option><option value="CARD">Card</option></select></Field>
+                <Field label="Digital transaction reference (optional)">
+                  <input className={inputCls} maxLength={100} value={splitDigitalReference}
+                    onChange={e => setSplitDigitalReference(e.target.value)} placeholder="UTR / transaction ID / card slip reference" disabled={!cart.length || Number(splitDigital) <= 0} />
+                </Field>
                 <label className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
                   <input type="checkbox" checked={digitalConfirmed} onChange={e => setDigitalConfirmed(e.target.checked)} disabled={!cart.length || Number(splitDigital) <= 0}/>
                   <span>I confirm the digital portion has been received. Cashier confirmation only.</span>
