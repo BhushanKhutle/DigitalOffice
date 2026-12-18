@@ -1,2 +1,15 @@
 *.zip
 *.zip
+# DigitalOffice Stage 4: local secrets and generated backup artifacts
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.bak
+*.bak_*
+*.backup
+*.backup.*
+*.orig
+*.swp
+*.stage*_backup_*
+.pos-*-backup-*/
