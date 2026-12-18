@@ -119,7 +119,7 @@ export function TaxDocumentPrint({ business, settings, title, number, date, extr
         .a4-print-area { width: auto !important; max-width: 210mm !important; }
       }
     `}</style>}
-    <article className={`doc-print-sheet ${preview ? '' : 'print-area '} ${s.printFormat === 'THERMAL' ? 'thermal-print-area' : 'a4-print-area'} relative mx-auto bg-white p-[12mm] text-slate-800 shadow-sm ring-1 ring-slate-200 print:shadow-none print:ring-0`} style={pageStyle}>
+    <article className={`doc-print-sheet ${preview ? '' : 'print-area '} ${s.printFormat === 'THERMAL' ? 'thermal-print-area' : s.paperSize === 'Letter' ? 'letter-print-area' : 'a4-print-area'} relative mx-auto bg-white p-[12mm] text-slate-800 shadow-sm ring-1 ring-slate-200 print:shadow-none print:ring-0`} style={pageStyle}>
       {watermark && (
         <div className="pointer-events-none absolute inset-0 grid place-items-center overflow-hidden">
           <span className="text-[6em] font-bold uppercase tracking-widest text-slate-100" style={{ transform: 'rotate(-30deg)' }}>{watermark}</span>

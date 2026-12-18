@@ -141,3 +141,78 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
     }
   }
 }
+
+/* DIGITALOFFICE_STAGE2_PRINT_PDF_V1 */
+/* Reliable browser print / Save as PDF for shared tax documents.
+   Thermal printing remains governed by TaxDocumentPrint's existing rules. */
+@media print {
+  .a4-print-area,
+  .letter-print-area {
+    box-sizing: border-box !important;
+    margin: 0 !important;
+    box-shadow: none !important;
+    overflow: visible !important;
+  }
+
+  .a4-print-area {
+    width: 210mm !important;
+    max-width: 210mm !important;
+    padding: 12mm !important;
+  }
+
+  .letter-print-area {
+    width: 216mm !important;
+    max-width: 216mm !important;
+    padding: 12mm !important;
+  }
+
+  .a4-print-area table,
+  .letter-print-area table {
+    width: 100%;
+    max-width: 100%;
+    border-collapse: collapse;
+  }
+
+  .a4-print-area thead,
+  .letter-print-area thead { display: table-header-group; }
+
+  .a4-print-area tfoot,
+  .letter-print-area tfoot { display: table-footer-group; }
+
+  .a4-print-area tr,
+  .letter-print-area tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .a4-print-area th,
+  .a4-print-area td,
+  .letter-print-area th,
+  .letter-print-area td {
+    overflow-wrap: anywhere;
+    word-break: normal;
+  }
+
+  .a4-print-area .doc-print-meta,
+  .a4-print-area .doc-print-totals,
+  .a4-print-area .doc-print-footer,
+  .letter-print-area .doc-print-meta,
+  .letter-print-area .doc-print-totals,
+  .letter-print-area .doc-print-footer {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .a4-print-area img,
+  .letter-print-area img {
+    max-width: 100% !important;
+    height: auto;
+  }
+
+  .a4-print-area p,
+  .letter-print-area p {
+    orphans: 2;
+    widows: 2;
+    overflow-wrap: anywhere;
+  }
+}
