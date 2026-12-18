@@ -216,3 +216,38 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
     overflow-wrap: anywhere;
   }
 }
+
+/* DIGITALOFFICE_STAGE5_UI_POLISH_V1 */
+/* Consistent keyboard focus and disabled-state feedback across the application. */
+:where(a, button, input, select, textarea, [role="button"], [tabindex]):focus-visible {
+  outline: 3px solid rgb(79 70 229 / 0.72);
+  outline-offset: 2px;
+}
+
+:where(button, input, select, textarea):disabled {
+  cursor: not-allowed;
+}
+
+@media screen {
+  /* Keep long user-entered values from forcing document previews wider than the viewport. */
+  .doc-print-sheet :where(p, td, th, div, span) {
+    overflow-wrap: anywhere;
+  }
+
+  .doc-print-sheet img {
+    max-width: 100%;
+    height: auto;
+  }
+}
+
+/* Do not print interactive focus rings or browser link decoration. */
+@media print {
+  :where(a, button, input, select, textarea, [role="button"], [tabindex]):focus-visible {
+    outline: 0 !important;
+  }
+
+  .print-area a {
+    color: inherit !important;
+    text-decoration: none !important;
+  }
+}
