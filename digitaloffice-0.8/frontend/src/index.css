@@ -251,3 +251,18 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
     text-decoration: none !important;
   }
 }
+
+/* DIGITALOFFICE_RELEASE_CORRECTION_PRINT_PAGE_V1 */
+/* Explicit PDF page selection; existing 12mm document padding remains the content margin. */
+@media print {
+  .a4-print-area { page: digitaloffice-a4; }
+  .letter-print-area { page: digitaloffice-letter; }
+}
+@page digitaloffice-a4 {
+  size: A4 portrait;
+  margin: 0;
+}
+@page digitaloffice-letter {
+  size: Letter portrait;
+  margin: 0;
+}

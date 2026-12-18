@@ -27,6 +27,7 @@ type UniverInstance = {
 interface SheetDraft { snap: WorkbookSnapshot; file: FileMeta | null }
 
 // DIGITALOFFICE_STAGE3_SHEET_LAZY_LOADING_V1
+// DIGITALOFFICE_RELEASE_CORRECTION_SHEET_V1
 export default function SheetEditor() {
   const hostRef = useRef<HTMLDivElement>(null);
   const instRef = useRef<UniverInstance | null>(null);
@@ -48,37 +49,48 @@ export default function SheetEditor() {
     return (wb.save ? wb.save() : wb.getSnapshot?.()) ?? null;
   }, []);
 
-  const mount = useCallback(async (data?: Partial<WorkbookSnapshot>) => {
+  const mount = useCallback(async (data?: Partial<WorkbookSnapshot>): Promise<boolean> => {
     const host = hostRef.current;
-    if (!host) return;
+    if (!host) return false;
     const sequence = ++mountSequenceRef.current;
     instRef.current?.univer.dispose();
     instRef.current = null;
     host.innerHTML = '';
+    setStatus('Loading spreadsheet editor...');
 
-    // Keep the large spreadsheet engine out of the initial editor chunk.
-    const [{ createUniver, defaultTheme, LocaleType, merge },
-      { UniverSheetsCorePreset }, { default: sheetsCoreEnUS }] = await Promise.all([
-      import('@univerjs/presets'),
-      import('@univerjs/presets/preset-sheets-core'),
-      import('@univerjs/presets/preset-sheets-core/locales/en-US'),
-    ]);
+    try {
+      // Keep the large spreadsheet engine out of the initial editor chunk.
+      const [{ createUniver, defaultTheme, LocaleType, merge },
+        { UniverSheetsCorePreset }, { default: sheetsCoreEnUS }] = await Promise.all([
+        import('@univerjs/presets'),
+        import('@univerjs/presets/preset-sheets-core'),
+        import('@univerjs/presets/preset-sheets-core/locales/en-US'),
+      ]);
 
-    // Ignore stale async mounts (e.g. rapid file changes or route navigation).
-    if (sequence !== mountSequenceRef.current || hostRef.current !== host) return;
+      // Ignore stale async mounts (e.g. rapid file changes or route navigation).
+      if (sequence !== mountSequenceRef.current || hostRef.current !== host) return false;
 
-    const el = document.createElement('div');
-    el.style.height = '100%';
-    host.appendChild(el);
-    const { univer, univerAPI } = createUniver({
-      locale: LocaleType.EN_US,
-      locales: { [LocaleType.EN_US]: merge({}, sheetsCoreEnUS) },
-      theme: defaultTheme,
-      presets: [UniverSheetsCorePreset({ container: el })],
-    });
-    const api = univerAPI as unknown as UniverInstance['api'];
-    api.createUniverSheet(data ?? { name: 'Workbook' });
-    instRef.current = { univer, api };
+      const el = document.createElement('div');
+      el.style.height = '100%';
+      host.appendChild(el);
+      const { univer, univerAPI } = createUniver({
+        locale: LocaleType.EN_US,
+        locales: { [LocaleType.EN_US]: merge({}, sheetsCoreEnUS) },
+        theme: defaultTheme,
+        presets: [UniverSheetsCorePreset({ container: el })],
+      });
+      const api = univerAPI as unknown as UniverInstance['api'];
+      api.createUniverSheet(data ?? { name: 'Workbook' });
+      instRef.current = { univer, api };
+      setStatus('Spreadsheet ready');
+      return true;
+    } catch (e) {
+      if (sequence === mountSequenceRef.current && hostRef.current === host) {
+        host.innerHTML = '';
+        setStatus(`Could not load spreadsheet editor: ${(e as Error).message}`);
+      }
+      return false;
+    }
   }, []);
 
   const fileParam = params.get('file');
@@ -99,8 +111,9 @@ export default function SheetEditor() {
           if (f.meta.type !== 'SHEET') throw new Error('This file is not a spreadsheet');
           setFile(f.meta);
           setFileName(f.meta.title);
-          mount(f.data as WorkbookSnapshot);
-          setStatus(`Opened from ${f.meta.place === 'cloud' ? 'My Cloud' : 'this browser'}`);
+          const mounted = await mount(f.data as WorkbookSnapshot);
+          if (cancelled) return;
+          if (mounted) setStatus(`Opened from ${f.meta.place === 'cloud' ? 'My Cloud' : 'this browser'}`);
           return;
         } catch (e) {
           if (!cancelled) setStatus(`Could not open file: ${(e as Error).message}`);
@@ -108,7 +121,7 @@ export default function SheetEditor() {
       }
       if (isNew) {
         await drafts.clear(DRAFT_KEY);
-        if (!cancelled) mount();
+        if (!cancelled) await mount();
         return;
       }
       const d = await drafts.load<SheetDraft>(DRAFT_KEY).catch(() => undefined);
@@ -116,10 +129,11 @@ export default function SheetEditor() {
       if (d?.data?.snap) {
         setFileName(d.name);
         setFile(d.data.file ?? null);
-        mount(d.data.snap);
-        setStatus(`Recovered unsaved work from ${new Date(d.savedAt).toLocaleString()}`);
+        const mounted = await mount(d.data.snap);
+        if (cancelled) return;
+        if (mounted) setStatus(`Recovered unsaved work from ${new Date(d.savedAt).toLocaleString()}`);
       } else {
-        mount();
+        await mount();
       }
     };
     start();
@@ -166,7 +180,7 @@ export default function SheetEditor() {
     setFile(null);
     setFileName('Untitled spreadsheet');
     setParams({});
-    mount();
+    await mount();
     setStatus('');
   };
 
@@ -182,7 +196,8 @@ export default function SheetEditor() {
       setFile(null);
       setFileName(name);
       setParams({});
-      mount(data);
+      const mounted = await mount(data);
+      if (!mounted) return;
       setStatus(`Opened ${f.name}. Click Save to keep it in My Files.`);
     } catch (e) {
       alert(`Could not open this file: ${(e as Error).message}`);
