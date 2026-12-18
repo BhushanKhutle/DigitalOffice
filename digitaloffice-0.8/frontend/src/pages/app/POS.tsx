@@ -100,15 +100,16 @@ export default function POS() {
   const customer = customers.find(c => String(c.id) === customerId);
   const placeOfSupply = customer?.stateCode || business?.stateCode || '';
   const intra = placeOfSupply === (business?.stateCode || '');
-  const categories = useMemo(() => {
-    const ids = [...new Set(products.filter(p => p.product.active).map(p => p.product.categoryId).filter((x): x is number => x !== undefined))].sort((a,b) => a-b);
-    return ids.map(id => ({ id: String(id), label: `Category ${id}` }));
-  }, [products]);
-  const visible = useMemo(() => products.filter(({ product: p }) => {
-    const matchesSearch = `${p.name} ${p.sku ?? ''} ${p.barcode ?? ''}`.toLowerCase().includes(search.toLowerCase());
-    const matchesCategory = category === 'all' || category === 'services' || String(p.categoryId ?? '') === category;
-    return p.active && matchesSearch && matchesCategory;
-  }), [products, search, category]);
+  // Search suggestions are shown only after the cashier enters a query.
+  // The POS never renders a browsable product catalogue.
+  const searchMatches = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    if (!query) return [];
+    return products
+      .filter(({ product: p }) => p.active &&
+        `${p.name} ${p.sku ?? ''} ${p.barcode ?? ''}`.toLowerCase().includes(query))
+      .slice(0, 8);
+  }, [products, search]);
   const lineCalcs = useMemo(() => cart.map(l => calcLinePct(Number(l.quantity), Number(l.product.product.salePrice), Number(l.discountPercent), Number(l.product.product.taxRate), intra)), [cart, intra]);
   const totals = calcTotals(lineCalcs);
 
@@ -121,7 +122,7 @@ export default function POS() {
 
   const add = (pv: ProductView) => {
     if (!pv.product.service && Number(pv.stock) <= 0) { setError(`${pv.product.name} is out of stock.`); return; }
-    setError(''); setNotice('');
+    setError(''); setNotice(''); setSearch('');
     setCart(items => {
       const old = items.find(x => x.product.product.id === pv.product.id);
       if (old) return items.map(x => x.product.product.id === pv.product.id ? { ...x, quantity: String(Number(x.quantity) + 1) } : x);
@@ -282,33 +283,88 @@ export default function POS() {
         {!shift && <Button onClick={openShift} loading={busy} disabled={!terminalId}>Open cashier shift</Button>}
       </div>
 
-      <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(360px,420px)]">
-        <section className="min-w-0 space-y-3">
-          <div className={`${panel} p-4`}>
-            <div className="flex flex-wrap items-center justify-between gap-2"><div><div className={smallLabel}>Product catalogue</div><h2 className="mt-1 text-lg font-semibold">Find products</h2></div><Badge tone="indigo">{visible.length} available</Badge></div>
-            <div className="mt-3 flex flex-wrap gap-2">
-              <button type="button" onClick={() => setCategory('all')} className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${category === 'all' ? 'border-indigo-600 bg-indigo-50 text-indigo-700' : 'border-slate-200 bg-white text-slate-600'}`}>All products</button>
-              {categories.map(c => <button key={c.id} type="button" onClick={() => setCategory(c.id)} className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${category === c.id ? 'border-indigo-600 bg-indigo-50 text-indigo-700' : 'border-slate-200 bg-white text-slate-600'}`}>{c.label}</button>)}
-              <button type="button" onClick={() => setCategory('services')} className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${category === 'services' ? 'border-indigo-600 bg-indigo-50 text-indigo-700' : 'border-slate-200 bg-white text-slate-600'}`}>Services</button>
+      <div className="grid min-w-0 grid-cols-1 gap-4">
+        <section className="min-w-0">
+          <div className={`${panel} p-4 sm:p-5`}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className={smallLabel}>Add products to bill</div>
+                <h2 className="mt-1 text-lg font-semibold">Scan barcode or search item</h2>
+              </div>
+              <span className="text-xs text-slate-400">Shortcut: F2 to search</span>
             </div>
-            <div className="mt-3 grid gap-2 lg:grid-cols-[minmax(0,1fr)_minmax(240px,0.9fr)]"><BarcodeScanBar lookupPath={code => biz(`/products/lookup?code=${encodeURIComponent(code)}`)} onProduct={add}/></div>
-            <div className="relative"><span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">⌕</span><input id="pos-product-search" className={`${inputCls} pl-9`} placeholder="Search product name, SKU or barcode..." value={search} onChange={e => setSearch(e.target.value)}/></div>
-          </div>
-          <div className="grid max-h-[calc(100vh-340px)] grid-cols-2 gap-2 overflow-y-auto pr-1 sm:grid-cols-3 2xl:grid-cols-4">
-            {visible.filter(p => category !== 'services' || p.product.service).map(p => <button key={p.product.id} type="button" onClick={() => add(p)} disabled={!p.product.service && Number(p.stock) <= 0} className="group flex min-h-[112px] flex-col rounded-xl border border-slate-200 bg-white p-3 text-left transition hover:border-indigo-300 hover:bg-indigo-50/30 disabled:cursor-not-allowed disabled:opacity-50">
-              <div className="flex items-start justify-between gap-2"><div className="line-clamp-2 text-sm font-semibold leading-5 text-slate-800">{p.product.name}</div>{p.product.service ? <Badge tone="indigo">Service</Badge> : <span className={`shrink-0 text-[10px] font-medium ${p.stock <= p.product.lowStockThreshold ? 'text-amber-700' : 'text-emerald-700'}`}>{num(p.stock, 2)} left</span>}</div>
-              <div className="mt-auto flex items-end justify-between gap-2 pt-3"><div><div className="text-base font-bold tabular-nums text-slate-900">{inr(p.product.salePrice)}</div><div className="text-[11px] text-slate-400">per {p.product.unit}</div></div><span className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white group-hover:bg-indigo-700">+ Add</span></div>
-            </button>)}
-            {!visible.length && <div className={`${panel} col-span-full p-8 text-center text-sm text-slate-500`}>No matching active products. Try another search or category.</div>}
+            <div className="mt-4">
+              <BarcodeScanBar lookupPath={code => biz(`/products/lookup?code=${encodeURIComponent(code)}`)} onProduct={add}/>
+            </div>
+            <div className="relative">
+              <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">⌕</span>
+              <input
+                id="pos-product-search"
+                autoComplete="off"
+                className={`${inputCls} min-h-12 pl-9 text-base`}
+                placeholder="Type product name, SKU or barcode and select a match..."
+                value={search}
+                onChange={e => setSearch(e.target.value)}
+                disabled={!shift}
+              />
+            </div>
+            {search.trim() && (
+              <div className="mt-2 overflow-hidden rounded-xl border border-slate-200 bg-white">
+                {searchMatches.length ? searchMatches.map(p => (
+                  <button
+                    key={p.product.id}
+                    type="button"
+                    onClick={() => add(p)}
+                    disabled={!p.product.service && Number(p.stock) <= 0}
+                    className="flex w-full items-center justify-between gap-3 border-b border-slate-100 px-4 py-3 text-left last:border-b-0 hover:bg-indigo-50/60 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-semibold text-slate-800">{p.product.name}</span>
+                      <span className="mt-0.5 block text-xs text-slate-400">
+                        {p.product.sku || 'No SKU'}{p.product.barcode ? ` · ${p.product.barcode}` : ''}
+                        {!p.product.service ? ` · ${num(p.stock, 2)} in stock` : ' · Service'}
+                      </span>
+                    </span>
+                    <span className="shrink-0 text-right">
+                      <span className="block font-bold tabular-nums text-slate-900">{inr(p.product.salePrice)}</span>
+                      <span className="text-xs font-semibold text-indigo-600">Add to bill +</span>
+                    </span>
+                  </button>
+                )) : (
+                  <div className="px-4 py-5 text-center text-sm text-slate-500">No matching active product found.</div>
+                )}
+              </div>
+            )}
+            {!shift && <p className="mt-3 text-xs text-amber-700">Open the cashier shift to start scanning and billing.</p>}
           </div>
         </section>
 
-        <aside className={`${panel} flex min-w-0 flex-col xl:sticky xl:top-4 xl:max-h-[calc(100vh-2rem)] xl:self-start`}>
+        <aside className={`${panel} flex min-w-0 flex-col`}>
           <div className="flex items-center justify-between border-b border-slate-100 px-4 py-4"><div><div className={smallLabel}>Current transaction</div><h2 className="mt-1 text-base font-semibold">Billing cart <span className="text-sm font-normal text-slate-400">({cart.length})</span></h2></div><button type="button" onClick={() => { setCart([]); }} disabled={!cart.length} className="text-xs font-semibold text-rose-600 hover:text-rose-700 disabled:opacity-40">Clear cart</button></div>
           <div className="border-b border-slate-100 p-4"><div className="mb-2 flex items-center justify-between"><label htmlFor="pos-customer" className="text-xs font-semibold text-slate-600">Customer</label><span className="text-[11px] text-slate-400">GST-aware billing</span></div><select id="pos-customer" className={inputCls} value={customerId} onChange={e => setCustomerId(e.target.value)} disabled={!shift}><option value="">Walk-in customer</option>{customers.map(c => <option key={c.id} value={c.id}>{c.name}{c.phone ? ` · ${c.phone}` : ''}</option>)}</select></div>
           <div className="min-h-28 flex-1 space-y-3 overflow-y-auto p-4 xl:min-h-0">
-            {cart.map((line, i) => <div key={line.product.product.id} className="rounded-xl border border-slate-100 p-3"><div className="flex items-start justify-between gap-2"><div className="min-w-0"><div className="line-clamp-2 text-sm font-semibold">{line.product.product.name}</div><div className="mt-0.5 text-xs text-slate-400">{inr(line.product.product.salePrice)} / {line.product.product.unit}</div></div><button type="button" onClick={() => setCart(items => items.filter(x => x.product.product.id !== line.product.product.id))} className="text-xs font-medium text-rose-600">Remove</button></div><div className="mt-3 grid grid-cols-[1fr_90px] items-end gap-2"><Field label="Quantity"><input className={inputCls} type="number" min="0.001" step="0.001" value={line.quantity} onChange={e => patch(line.product.product.id, { quantity: e.target.value })}/></Field><Field label="Discount %"><input className={inputCls} type="number" min="0" max="100" step="0.01" value={line.discountPercent} onChange={e => patch(line.product.product.id, { discountPercent: e.target.value })}/></Field></div><div className="mt-2 text-right text-sm font-bold tabular-nums">{inr(lineCalcs[i]?.total ?? 0)}</div></div>)}
-            {!cart.length && <div className="flex h-full min-h-32 flex-col items-center justify-center text-center"><span className="grid h-12 w-12 place-items-center rounded-2xl bg-slate-50 text-2xl text-slate-300">▤</span><p className="mt-3 text-sm font-semibold text-slate-600">Your cart is empty</p><p className="mt-1 text-xs text-slate-400">Scan a barcode or add products to begin.</p></div>}
+            {cart.map((line, i) => <div key={line.product.product.id} className="rounded-xl border border-slate-100 p-3"><div className="flex items-start justify-between gap-2"><div className="min-w-0"><div className="line-clamp-2 text-sm font-semibold">{line.product.product.name}</div><div className="mt-0.5 text-xs text-slate-400">{inr(line.product.product.salePrice)} / {line.product.product.unit}</div></div><button type="button" onClick={() => setCart(items => items.filter(x => x.product.product.id !== line.product.product.id))} className="text-xs font-medium text-rose-600">Remove</button></div><div className="mt-3 flex flex-wrap items-end justify-between gap-3">
+                <div>
+                  <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Quantity</div>
+                  <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50">
+                    <button type="button" aria-label={`Decrease ${line.product.product.name} quantity`}
+                      onClick={() => {
+                        const next = Math.max(0, Number(line.quantity) - 1);
+                        if (next <= 0) setCart(items => items.filter(x => x.product.product.id !== line.product.product.id));
+                        else patch(line.product.product.id, { quantity: String(next) });
+                      }}
+                      className="grid h-10 w-10 place-items-center text-lg font-semibold text-slate-700 hover:bg-slate-100">−</button>
+                    <span className="min-w-12 px-2 text-center text-sm font-bold tabular-nums">{line.quantity}</span>
+                    <button type="button" aria-label={`Increase ${line.product.product.name} quantity`}
+                      onClick={() => patch(line.product.product.id, { quantity: String(Number(line.quantity) + 1) })}
+                      className="grid h-10 w-10 place-items-center text-lg font-semibold text-indigo-700 hover:bg-indigo-50">+</button>
+                  </div>
+                </div>
+                <div className="w-24">
+                  <Field label="Discount %"><input className={inputCls} type="number" min="0" max="100" step="0.01" value={line.discountPercent} onChange={e => patch(line.product.product.id, { discountPercent: e.target.value })}/></Field>
+                </div>
+              </div><div className="mt-2 text-right text-sm font-bold tabular-nums">{inr(lineCalcs[i]?.total ?? 0)}</div></div>)}
+            {!cart.length && <div className="flex h-full min-h-32 flex-col items-center justify-center text-center"><span className="grid h-12 w-12 place-items-center rounded-2xl bg-slate-50 text-2xl text-slate-300">▤</span><p className="mt-3 text-sm font-semibold text-slate-600">Your cart is empty</p><p className="mt-1 text-xs text-slate-400">Scan a barcode or search for an item above to start this bill.</p></div>}
           </div>
           <div className="space-y-3 border-t border-slate-100 bg-slate-50/70 p-4">
             <div className="space-y-2 text-sm"><div className="flex justify-between text-slate-500"><span>Items · {num(itemCount, 3)}</span><span>{inr(totals.subtotal)}</span></div><div className="flex justify-between text-slate-500"><span>Discount</span><span>− {inr(totals.discount)}</span></div>{intra ? <><div className="flex justify-between text-slate-500"><span>CGST</span><span>{inr(totals.cgst)}</span></div><div className="flex justify-between text-slate-500"><span>SGST</span><span>{inr(totals.sgst)}</span></div></> : <div className="flex justify-between text-slate-500"><span>IGST</span><span>{inr(totals.igst)}</span></div>}<div className="flex justify-between border-t border-slate-200 pt-2 text-base font-bold text-slate-900"><span>Grand total</span><span className="tabular-nums">{inr(totals.grand)}</span></div></div>
