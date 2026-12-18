@@ -79,3 +79,65 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
   .print-area { position: absolute; left: 0; top: 0; width: 100%; margin: 0 !important; box-shadow: none !important; }
   .no-print { display: none !important; }
 }
+
+
+/* DIGITALOFFICE_STAGE1_DOCUMENT_PREVIEW_V1 */
+/* Shared on-screen preview for invoices, credit notes, quotations and purchase bills. */
+@media screen {
+  .doc-print-sheet {
+    box-sizing: border-box;
+    width: min(210mm, calc(100vw - 24px));
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .doc-print-sheet table { max-width: 100%; }
+  .doc-print-sheet .doc-print-meta > div,
+  .doc-print-sheet .doc-print-totals > div,
+  .doc-print-sheet .doc-print-footer > div { min-width: 0; }
+
+  @media (max-width: 640px) {
+    .doc-print-sheet {
+      width: calc(100vw - 20px);
+      padding: 16px !important;
+      font-size: 10px !important;
+    }
+    .doc-print-sheet header { flex-wrap: wrap; gap: 12px; }
+    .doc-print-sheet header > div { min-width: 0; max-width: 100%; }
+    .doc-print-sheet .doc-print-meta { grid-template-columns: minmax(0, 1fr); }
+    .doc-print-sheet .doc-print-meta > div:first-child {
+      border-right: 0;
+      border-bottom: 1px solid #cbd5e1;
+    }
+    .doc-print-sheet .doc-print-meta > div { padding: 10px; }
+    .doc-print-sheet .doc-print-items { font-size: 9px; table-layout: auto; }
+    .doc-print-sheet .doc-print-items th,
+    .doc-print-sheet .doc-print-items td {
+      padding: 4px 3px;
+      overflow-wrap: anywhere;
+    }
+    .doc-print-sheet .doc-print-totals {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 12px;
+    }
+    .doc-print-sheet .doc-print-totals > table { width: 100%; max-width: 100%; }
+    .doc-print-sheet .doc-print-footer {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 16px;
+    }
+    .doc-print-sheet .doc-print-footer > div:last-child {
+      align-items: flex-start;
+      text-align: left;
+    }
+  }
+
+  @media (min-width: 641px) and (max-width: 900px) {
+    .doc-print-sheet { padding: 24px !important; }
+    .doc-print-sheet .doc-print-items { font-size: 10px; }
+    .doc-print-sheet .doc-print-items th,
+    .doc-print-sheet .doc-print-items td {
+      padding-left: 4px;
+      padding-right: 4px;
+    }
+  }
+}

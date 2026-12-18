@@ -119,7 +119,7 @@ export function TaxDocumentPrint({ business, settings, title, number, date, extr
         .a4-print-area { width: auto !important; max-width: 210mm !important; }
       }
     `}</style>}
-    <article className={`${preview ? '' : 'print-area '} ${s.printFormat === 'THERMAL' ? 'thermal-print-area' : 'a4-print-area'} relative mx-auto bg-white p-[12mm] text-slate-800 shadow-sm ring-1 ring-slate-200 print:shadow-none print:ring-0`} style={pageStyle}>
+    <article className={`doc-print-sheet ${preview ? '' : 'print-area '} ${s.printFormat === 'THERMAL' ? 'thermal-print-area' : 'a4-print-area'} relative mx-auto bg-white p-[12mm] text-slate-800 shadow-sm ring-1 ring-slate-200 print:shadow-none print:ring-0`} style={pageStyle}>
       {watermark && (
         <div className="pointer-events-none absolute inset-0 grid place-items-center overflow-hidden">
           <span className="text-[6em] font-bold uppercase tracking-widest text-slate-100" style={{ transform: 'rotate(-30deg)' }}>{watermark}</span>
@@ -146,7 +146,7 @@ export function TaxDocumentPrint({ business, settings, title, number, date, extr
         )}
 
         {/* ---------- Document meta + parties ---------- */}
-        <section className="grid grid-cols-2 border-y border-slate-300">
+        <section className="doc-print-meta grid grid-cols-2 border-y border-slate-300">
           <div className="border-r border-slate-300 p-3">
             <div className="mb-1 text-[0.78em] font-semibold uppercase tracking-wider text-slate-500">{partyLabel}</div>
             <div className="font-semibold text-slate-900">{partyName}</div>
@@ -167,7 +167,7 @@ export function TaxDocumentPrint({ business, settings, title, number, date, extr
         </section>
 
         {/* ---------- Items ---------- */}
-        <table className="mt-4 w-full border-collapse">
+        <table className="doc-print-items mt-4 w-full border-collapse">
           <thead>
             <tr className="text-[0.82em] uppercase tracking-wide text-white" style={{ background: accent }}>
               <Th className="w-8 text-center">#</Th>
@@ -199,7 +199,7 @@ export function TaxDocumentPrint({ business, settings, title, number, date, extr
         </table>
 
         {/* ---------- Totals ---------- */}
-        <section className="mt-4 grid grid-cols-[1fr_auto] gap-8">
+        <section className="doc-print-totals mt-4 grid grid-cols-[1fr_auto] gap-8">
           <div className="min-w-0 space-y-3">
             {s.showAmountInWords && (
               <div>
@@ -237,7 +237,7 @@ export function TaxDocumentPrint({ business, settings, title, number, date, extr
         {children}
 
         {/* ---------- Footer ---------- */}
-        <footer className="mt-6 grid grid-cols-2 gap-8 border-t border-slate-300 pt-4">
+        <footer className="doc-print-footer mt-6 grid grid-cols-2 gap-8 border-t border-slate-300 pt-4">
           <div className="space-y-3 text-[0.9em]">
             {s.showBankDetails && business?.bankDetails && (
               <div>
