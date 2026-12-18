@@ -1,8 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { createUniver, defaultTheme, LocaleType, merge } from '@univerjs/presets';
-import { UniverSheetsCorePreset } from '@univerjs/presets/preset-sheets-core';
-import sheetsCoreEnUS from '@univerjs/presets/preset-sheets-core/locales/en-US';
 import '@univerjs/presets/lib/styles/preset-sheets-core.css';
 import { EditorShell } from '../../components/EditorShell';
 import { Menu } from '../../components/Menu';
@@ -10,7 +7,7 @@ import { SaveDialog } from '../../components/SaveDialog';
 import { Button } from '../../components/ui';
 import { baseName, downloadBlob, drafts, pickFile } from '../../lib/files';
 import { fileStore, parseFileParam, type FileMeta } from '../../lib/fileStore';
-import { csvToWorkbook, sheetToCsv, workbookToXlsx, xlsxToWorkbook, type WorkbookSnapshot } from './xlsxConvert';
+import type { WorkbookSnapshot } from './xlsxConvert';
 
 const DRAFT_KEY = 'sheet';
 const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -29,9 +26,11 @@ type UniverInstance = {
 
 interface SheetDraft { snap: WorkbookSnapshot; file: FileMeta | null }
 
+// DIGITALOFFICE_STAGE3_SHEET_LAZY_LOADING_V1
 export default function SheetEditor() {
   const hostRef = useRef<HTMLDivElement>(null);
   const instRef = useRef<UniverInstance | null>(null);
+  const mountSequenceRef = useRef(0);
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [fileName, setFileName] = useState('Untitled spreadsheet');
@@ -49,15 +48,28 @@ export default function SheetEditor() {
     return (wb.save ? wb.save() : wb.getSnapshot?.()) ?? null;
   }, []);
 
-  const mount = useCallback((data?: Partial<WorkbookSnapshot>) => {
+  const mount = useCallback(async (data?: Partial<WorkbookSnapshot>) => {
     const host = hostRef.current;
     if (!host) return;
+    const sequence = ++mountSequenceRef.current;
     instRef.current?.univer.dispose();
+    instRef.current = null;
     host.innerHTML = '';
+
+    // Keep the large spreadsheet engine out of the initial editor chunk.
+    const [{ createUniver, defaultTheme, LocaleType, merge },
+      { UniverSheetsCorePreset }, { default: sheetsCoreEnUS }] = await Promise.all([
+      import('@univerjs/presets'),
+      import('@univerjs/presets/preset-sheets-core'),
+      import('@univerjs/presets/preset-sheets-core/locales/en-US'),
+    ]);
+
+    // Ignore stale async mounts (e.g. rapid file changes or route navigation).
+    if (sequence !== mountSequenceRef.current || hostRef.current !== host) return;
+
     const el = document.createElement('div');
     el.style.height = '100%';
     host.appendChild(el);
-
     const { univer, univerAPI } = createUniver({
       locale: LocaleType.EN_US,
       locales: { [LocaleType.EN_US]: merge({}, sheetsCoreEnUS) },
@@ -118,6 +130,7 @@ export default function SheetEditor() {
 
   // Dispose the spreadsheet engine only when leaving the page (mount() replaces it when loading another file).
   useEffect(() => () => {
+    mountSequenceRef.current += 1;
     instRef.current?.univer.dispose();
     instRef.current = null;
   }, []);
@@ -162,9 +175,10 @@ export default function SheetEditor() {
     if (!f) return;
     try {
       const name = baseName(f.name);
+      const convert = await import('./xlsxConvert');
       const data = f.name.toLowerCase().endsWith('.csv')
-        ? csvToWorkbook(await f.text(), name, LocaleType.EN_US)
-        : xlsxToWorkbook(await f.arrayBuffer(), name, LocaleType.EN_US);
+        ? convert.csvToWorkbook(await f.text(), name, 'en-US')
+        : convert.xlsxToWorkbook(await f.arrayBuffer(), name, 'en-US');
       setFile(null);
       setFileName(name);
       setParams({});
@@ -175,19 +189,21 @@ export default function SheetEditor() {
     }
   };
 
-  const exportXlsx = () => {
+  const exportXlsx = async () => {
     const snap = snapshot();
     if (!snap) return;
+    const { workbookToXlsx } = await import('./xlsxConvert');
     downloadBlob(workbookToXlsx(snap), `${fileName || 'spreadsheet'}.xlsx`, XLSX_MIME);
   };
 
-  const exportCsv = () => {
+  const exportCsv = async () => {
     const wb = instRef.current?.api.getActiveWorkbook();
     const snap = snapshot();
     if (!snap || !wb) return;
     const activeId = wb.getActiveSheet?.()?.getSheetId() ?? snap.sheetOrder[0];
     const sheet = snap.sheets[activeId];
     if (!sheet) return;
+    const { sheetToCsv } = await import('./xlsxConvert');
     downloadBlob(new Blob([BOM + sheetToCsv(sheet)], { type: 'text/csv;charset=utf-8' }), `${fileName || 'sheet'}-${sheet.name}.csv`);
   };
 
