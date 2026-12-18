@@ -180,8 +180,8 @@ export default function SheetEditor() {
     setFile(null);
     setFileName('Untitled spreadsheet');
     setParams({});
-    await mount();
-    setStatus('');
+    const mounted = await mount();
+    if (mounted) setStatus('');
   };
 
   const openFromComputer = async () => {
