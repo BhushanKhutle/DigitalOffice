@@ -1,4 +1,5 @@
-import { useEffect, useState, type FormEvent } from 'react';
+// DIGITALOFFICE_STAGE4_LIST_RENDERING_V1
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { ImportDialog, type ImportColumn } from '../../components/ImportDialog';
 import { Pager, usePaged } from '../../components/Pager';
 import { useToast } from '../../components/Toast';
@@ -74,7 +75,11 @@ export default function Customers() {
     });
   };
 
-  const filtered = list.filter((c) => `${c.name} ${c.gstin ?? ''} ${c.phone ?? ''}`.toLowerCase().includes(q.toLowerCase()));
+  const filtered = useMemo(() => {
+    const query = q.trim().toLowerCase();
+    if (!query) return list;
+    return list.filter((c) => `${c.name} ${c.gstin ?? ''} ${c.phone ?? ''}`.toLowerCase().includes(query));
+  }, [list, q]);
   const paged = usePaged(filtered, 25);
 
   return (

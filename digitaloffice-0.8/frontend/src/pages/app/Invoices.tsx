@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+// DIGITALOFFICE_STAGE4_LIST_RENDERING_V1
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Pager, usePaged } from '../../components/Pager';
 import { Alert, Badge, Button, Card, EmptyState, PageHeader, SkeletonRows, StatusBadge, Td, Th } from '../../components/ui';
@@ -27,7 +28,11 @@ export default function Invoices() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [business?.id]);
 
-  const filtered = (list ?? []).filter((i) => `${i.invoiceNumber} ${i.customerName}`.toLowerCase().includes(q.toLowerCase()));
+  const filtered = useMemo(() => {
+    const query = q.trim().toLowerCase();
+    if (!query) return list ?? [];
+    return (list ?? []).filter((i) => `${i.invoiceNumber} ${i.customerName}`.toLowerCase().includes(query));
+  }, [list, q]);
   const paged = usePaged(filtered);
   const newButton = <Link to="/app/invoices/new"><Button>New invoice</Button></Link>;
 

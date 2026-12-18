@@ -1,3 +1,4 @@
+// DIGITALOFFICE_STAGE4_LIST_RENDERING_V1
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { api } from './api';
 import type { Business } from './types';
@@ -61,11 +62,15 @@ export function BusinessProvider({ children }: { children: ReactNode }) {
   const business = businesses.find((b) => b.id === activeId) ?? businesses[0] ?? null;
 
   useEffect(() => {
+    let active = true;
     setMe(null);
-    if (!business) return;
+    if (!business) return () => { active = false; };
     api<MeResponse>(`/businesses/${business.id}/members/me`)
-      .then(setMe)
-      .catch(() => setMe({ role: 'STAFF', canViewFinancials: false, staffCanViewFinancials: false }));
+      .then((result) => { if (active) setMe(result); })
+      .catch(() => {
+        if (active) setMe({ role: 'STAFF', canViewFinancials: false, staffCanViewFinancials: false });
+      });
+    return () => { active = false; };
   }, [business?.id, roleTick]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const role = me?.role ?? null;
