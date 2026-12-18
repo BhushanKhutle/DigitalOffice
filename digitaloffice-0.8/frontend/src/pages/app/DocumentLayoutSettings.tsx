@@ -162,6 +162,19 @@ export function DocumentLayoutSettings() {
             </div>
           </Card>
 
+          <Card title="Print management">
+            <p className="mb-3 text-sm text-slate-600">
+              Choose the default format used for POS receipts and regular invoices across this business.
+            </p>
+            <Field label="Printer format">
+              <Segmented value={s.printFormat} onChange={(v) => set('printFormat', v)}
+                options={[['A4', 'A4 · Full-page'], ['THERMAL', 'Thermal · Receipt']]} />
+            </Field>
+            <p className="mt-2 text-xs text-slate-500">
+              A4 prints a full-page invoice. Thermal uses a narrow receipt layout for 80 mm thermal receipt printers.
+            </p>
+          </Card>
+
           <Card title="Footer">
             <div className="space-y-3">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

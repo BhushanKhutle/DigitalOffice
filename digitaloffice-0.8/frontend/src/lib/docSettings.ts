@@ -2,6 +2,8 @@ import type { Business } from './types';
 
 /** Invoice / quotation / purchase layout options, stored per business (Business Profile -> Document layout). */
 export interface DocSettings {
+  /** Shared invoice/receipt print format for POS and regular invoices. */
+  printFormat: 'A4' | 'THERMAL';
   /** Where the logo sits in the header. 'none' hides it. */
   logoPosition: 'left' | 'right' | 'center' | 'none';
   logoSize: 'small' | 'medium' | 'large';
@@ -27,6 +29,7 @@ export interface DocSettings {
 }
 
 export const DEFAULT_DOC_SETTINGS: DocSettings = {
+  printFormat: 'A4',
   logoPosition: 'left',
   logoSize: 'medium',
   headerAlign: 'left',

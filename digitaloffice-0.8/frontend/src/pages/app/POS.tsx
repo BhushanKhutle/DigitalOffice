@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { BarcodeScanBar } from '../../components/BarcodeScanBar';
 import { Alert, Badge, Button, Card, Field, inputCls, Spinner } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
@@ -36,6 +37,7 @@ function createCheckoutKey(): string {
 
 export default function POS() {
   const { business, isManager } = useBusiness();
+  const navigate = useNavigate();
   const biz = useBizPath();
   const [products, setProducts] = useState<ProductView[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
@@ -270,7 +272,7 @@ export default function POS() {
         <h2 className="mt-3 text-center text-xl font-bold text-slate-900">Payment completed</h2>
         <p className="mt-1 text-center text-sm text-slate-500">Invoice {completedInvoice.number} · {inr(completedInvoice.total)}</p>
         <div className="mt-6 grid grid-cols-2 gap-3">
-          <Button className="w-full" onClick={() => { window.open(`/app/invoices/${completedInvoice.id}?print=1`, '_blank'); setCompletedInvoice(null); }}>Print Bill</Button>
+          <Button className="w-full" onClick={() => { const id = completedInvoice.id; setCompletedInvoice(null); navigate(`/app/invoices/${id}?print=1&returnTo=pos-billing`); }}>Print Bill</Button>
           <Button className="w-full" variant="secondary" onClick={() => setCompletedInvoice(null)}>Ignore</Button>
         </div>
       </div>

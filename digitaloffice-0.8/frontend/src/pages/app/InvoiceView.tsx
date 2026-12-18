@@ -36,9 +36,17 @@ export default function InvoiceView() {
 
   useEffect(() => {
     if (!inv || searchParams.get('print') !== '1') return;
+    const returnTo = searchParams.get('returnTo');
+    const afterPrint = () => {
+      if (returnTo === 'pos-billing') navigate('/app/invoices', { replace: true });
+    };
+    window.addEventListener('afterprint', afterPrint);
     const timer = window.setTimeout(() => window.print(), 600);
-    return () => window.clearTimeout(timer);
-  }, [inv, searchParams]);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('afterprint', afterPrint);
+    };
+  }, [inv, searchParams, navigate]);
 
   const act = async (fn: () => Promise<Invoice>, goTo = false) => {
     setError('');

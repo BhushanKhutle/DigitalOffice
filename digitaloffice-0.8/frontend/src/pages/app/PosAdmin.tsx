@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { Alert, Badge, Button, Card, Field, PageHeader, Spinner, inputCls } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
 import { useBizPath, useBusiness, type Role } from '../../lib/business';
+import { docSettingsOf, type DocSettings } from '../../lib/docSettings';
+import type { Business } from '../../lib/types';
 
 interface Member { id: number; userId: number; name?: string; email?: string; role: Role }
 interface Terminal { id: number; code: string; name: string; active: boolean }
@@ -9,7 +11,7 @@ interface Permission { code: string; label: string }
 interface Cashier { userId: number; name?: string; email?: string; active: boolean }
 
 export default function PosAdmin() {
-  const { business, role } = useBusiness();
+  const { business, role, refresh: loadBusinessRefresh } = useBusiness();
   const biz = useBizPath();
   const isOwner = role === 'OWNER';
   const canManage = isOwner || role === 'ADMIN';
@@ -24,6 +26,7 @@ export default function PosAdmin() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [printFormat, setPrintFormat] = useState<'A4' | 'THERMAL'>(() => docSettingsOf(business).printFormat);
   // POS_COUNTER_ADMIN_PATCH_V1: counter form state.
   const [showCounterForm, setShowCounterForm] = useState(false);
   const [editingTerminalId, setEditingTerminalId] = useState<number | null>(null);
@@ -54,6 +57,10 @@ export default function PosAdmin() {
     } catch (e) { setError(errorMessage(e)); }
     finally { setLoading(false); }
   };
+
+  useEffect(() => {
+    setPrintFormat(docSettingsOf(business).printFormat);
+  }, [business?.id, business?.documentSettings]);
 
   useEffect(() => {
     if (business && canManage) void loadBase();
@@ -139,6 +146,26 @@ export default function PosAdmin() {
       await loadBase();
     } catch (e) { setError(errorMessage(e)); }
     finally { setBusy(false); }
+  };
+
+  const savePrintFormat = async () => {
+    if (!business || !canManage) return;
+    setBusy(true); setError(''); setNotice('');
+    try {
+      const settings: DocSettings = { ...docSettingsOf(business), printFormat };
+      await api<Business>(`/businesses/${business.id}/document-settings`, {
+        method: 'PUT',
+        body: { logoDataUrl: business.logoDataUrl || null, settings: JSON.stringify(settings) },
+      });
+      await refreshBusiness();
+      setNotice(`Default printer format saved: ${printFormat === 'A4' ? 'A4 full-page' : 'Thermal receipt'}.`);
+    } catch (e) { setError(errorMessage(e)); }
+    finally { setBusy(false); }
+  };
+
+  const refreshBusiness = async () => {
+    // POS administration and Business Profile use the same persisted business document settings.
+    await loadBusinessRefresh();
   };
 
   const savePermissions = async () => {
@@ -241,6 +268,29 @@ export default function PosAdmin() {
         <p className="text-xs text-slate-500">Only assigned staff can access shifts at this counter. Owners and admins retain manager access.</p>
       </div>}
     </Card>
+    <Card title="Printer type">
+      <p className="mb-3 text-sm text-slate-600">
+        This is the shared default for POS-generated bills and regular invoices. Changing it here also updates Business Profile print management.
+      </p>
+      <Field label="Default print format">
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" onClick={() => setPrintFormat('A4')}
+            className={`rounded-lg border p-3 text-left ${printFormat === 'A4' ? 'border-indigo-600 bg-indigo-50 ring-1 ring-indigo-200' : 'border-slate-200 bg-white'}`}>
+            <span className="block text-sm font-semibold">A4</span>
+            <span className="mt-1 block text-xs text-slate-500">Full-page invoice</span>
+          </button>
+          <button type="button" onClick={() => setPrintFormat('THERMAL')}
+            className={`rounded-lg border p-3 text-left ${printFormat === 'THERMAL' ? 'border-indigo-600 bg-indigo-50 ring-1 ring-indigo-200' : 'border-slate-200 bg-white'}`}>
+            <span className="block text-sm font-semibold">Thermal</span>
+            <span className="mt-1 block text-xs text-slate-500">80 mm receipt</span>
+          </button>
+        </div>
+      </Field>
+      <div className="mt-3 flex justify-end">
+        <Button onClick={() => void savePrintFormat()} loading={busy} disabled={!canManage}>Save printer setting</Button>
+      </div>
+    </Card>
+
     {isOwner && <Card title="Staff module permissions">
       <p className="mb-3 text-sm text-slate-600">Choose which modules each STAFF member can access. Owners and admins retain full access.</p>
       {staff.length === 0 ? <p className="text-sm text-slate-500">No STAFF members available.</p> : <>

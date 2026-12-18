@@ -87,10 +87,39 @@ export function TaxDocumentPrint({ business, settings, title, number, date, extr
     </div>
   );
 
-  const pageStyle: CSSProperties = { fontSize: FONT[s.fontSize], maxWidth: s.paperSize === 'Letter' ? '216mm' : '210mm' };
+  const pageStyle: CSSProperties = s.printFormat === 'THERMAL'
+    ? { fontSize: 10, width: '80mm', maxWidth: '80mm', padding: '3mm' }
+    : { fontSize: FONT[s.fontSize], maxWidth: s.paperSize === 'Letter' ? '216mm' : '210mm' };
 
   return (
-    <article className={`${preview ? '' : 'print-area '}relative mx-auto bg-white p-[12mm] text-slate-800 shadow-sm ring-1 ring-slate-200 print:shadow-none print:ring-0`} style={pageStyle}>
+    <>
+    {!preview && <style>{`
+      @media print {
+        .thermal-print-area {
+          width: 80mm !important;
+          max-width: 80mm !important;
+          min-width: 0 !important;
+          margin: 0 !important;
+          padding: 3mm !important;
+          box-shadow: none !important;
+          border: 0 !important;
+          font-size: 9pt !important;
+          line-height: 1.25 !important;
+        }
+        .thermal-print-area .thermal-hide { display: none !important; }
+        .thermal-print-area header { display: block !important; padding: 2mm 0 !important; text-align: center !important; }
+        .thermal-print-area header > div, .thermal-print-area header > div > div { text-align: center !important; }
+        .thermal-print-area table { width: 100% !important; font-size: 8pt !important; }
+        .thermal-print-area th, .thermal-print-area td { padding: 1.2mm 0.5mm !important; }
+        .thermal-print-area section { gap: 2mm !important; }
+        .thermal-print-area footer { margin-top: 3mm !important; gap: 2mm !important; }
+        ${s.printFormat === 'THERMAL' ? '@page { size: 80mm auto; margin: 2mm; }' : ''}
+      }
+      @media print {
+        .a4-print-area { width: auto !important; max-width: 210mm !important; }
+      }
+    `}</style>}
+    <article className={`${preview ? '' : 'print-area '} ${s.printFormat === 'THERMAL' ? 'thermal-print-area' : 'a4-print-area'} relative mx-auto bg-white p-[12mm] text-slate-800 shadow-sm ring-1 ring-slate-200 print:shadow-none print:ring-0`} style={pageStyle}>
       {watermark && (
         <div className="pointer-events-none absolute inset-0 grid place-items-center overflow-hidden">
           <span className="text-[6em] font-bold uppercase tracking-widest text-slate-100" style={{ transform: 'rotate(-30deg)' }}>{watermark}</span>
@@ -233,6 +262,7 @@ export function TaxDocumentPrint({ business, settings, title, number, date, extr
         {s.footerNote && <div className="mt-4 text-center text-[0.8em] text-slate-400">{s.footerNote}</div>}
       </div>
     </article>
+    </>
   );
 }
 
